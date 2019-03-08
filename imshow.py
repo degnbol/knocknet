@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+import sys
 import argparse
 import numpy as np
 from matplotlib.colors import Normalize
 from utilities import read_write as rw
 from pathlib import Path
 import matplotlib
-matplotlib.use("TkAgg")
+if sys.platform == "darwin": matplotlib.use("TkAgg")
 from matplotlib import pyplot as plt
 
 def get_parser():

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
+import sys
 import argparse
 import pandas as pd
 from utilities import read_write as rw, array_utils as ar
 import matplotlib
-matplotlib.use("TkAgg")
+if sys.platform == "darwin": matplotlib.use("TkAgg")
 from matplotlib import pyplot as plt
 
 
