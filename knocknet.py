@@ -1,0 +1,567 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import argparse
+import numpy as np
+from utilities import (input_output as io, argument_parsing as argue, read_write as rw, path_utils as pa,
+                       design as de, array_utils as ar, collection_utils as co)
+from utilities.feature_prompt import feature_prompt
+import configurations as config
+from imshow import write as imshow_write, plot as imshow
+import plot_separate
+import warnings
+warnings.simplefilter(action='ignore', category=FutureWarning)
+
+"""
+This script is a interactive access point for the project.
+It should be possible to run anything else in the project through this.
+This should both mean setting parameters for running other scripts in one line, 
+as well as opening an input dialog program where settings can be set and viewed before running.
+"""
+
+
+class Knocknet:
+    
+    
+    # static and constant
+    prologue = "========= knocknet ========="
+    epilogue = "============================"
+    # for specific keys among the arrays that are trained or trainable weights
+    weight_keys = []
+    
+    def __init__(self):
+        self.function_names = []
+        # main_function arrays that are read_arrays_function and used in the program, 
+        # e.g. imported net and trained or untrained weight matrices
+        self.arrays = {}
+
+        # at init we don't assume interactive menu so we parse the command line call without adding menu items yet
+        self.parser, _ = self.get_function_parser()
+        self.args = self.parser.parse_args()
+    
+
+    def add_subparsers(self, addto, parsers):
+        """
+        Add parsers to a subparser group.
+        The name of the parser is added to the list of word completions as well.
+        :param addto: subparsers group to add the parser to.
+        :param parsers: dict of the parsers to add. 
+        The keys are used as the identifier when starting a subcommand for the parser
+        :return: the subparser group for chaining
+        """
+        for name, parser in parsers.items():
+            addto.add_parser(name, parents=[parser], description=parser.description)
+            self.function_names.append(name)
+        return addto
+
+
+    def get_function_parser(self, add_help=True):
+        """
+        The parser used from commandline to run major functions
+        :param add_help: bool indicating if we add the -h/--help command
+        :return: 
+        """
+        usage = None if add_help else argparse.SUPPRESS
+        parser = argparse.ArgumentParser(
+            add_help=add_help, usage=usage, fromfile_prefix_chars='@',
+            description="This is the Knocknet project. "
+                        "The overall goal is to create a network mimicking regulatory pathways using knockout net. "
+                        "Other selftypes can also be used as priors. ")
+        
+        subparsers = parser.add_subparsers(title="function", description="The function to perform",
+                                           help="Write a function followed by -h/--help to get help for it")
+        
+        self.add_subparsers(subparsers, self.get_commandline_functions())
+        
+        return parser, subparsers
+    
+    
+    def get_commandline_functions(self):
+        return {"get": self.get_get_parser()}
+    
+    
+    def get_menu_functions(self):
+        """
+        Get the parsers used within the program to run all menu functions and settings
+        :return: dict
+        """
+        return {"help": self.get_help_parser(), "quit": self.get_quit_parser(), "bash": self.get_bash_parser(), 
+                "py": self.get_python_parser(), "set": self.get_set_parser(), 
+                "reset": self.get_reset_parser(), "read": self.get_read_parser(), "write": self.get_write_parser(), 
+                "array": self.get_array_parser(), "info": self.get_info_parser(), "plot": self.get_plot_parser(), 
+                "imshow": self.get_imshow_parser(), "edge": self.get_edge_parser(), "node": self.get_node_parser()}
+
+
+    def get_menu_parser(self):
+        """
+        Get the parser for interactive menu.
+        :return: argparse.ArgumentParser
+        """
+        parser, function_parsers = self.get_function_parser(add_help=False)
+        self.add_subparsers(function_parsers, self.get_menu_functions())
+        return parser
+    
+    
+    def update_menu_parser(self):
+        """
+        Update the parser stored in net.
+        """
+        self.function_names = []
+        self.parser = self.get_menu_parser()
+
+    # parsers
+
+    def get_help_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Display help message.")
+        parser.set_defaults(function=self.help_function)
+        return parser
+
+
+    def get_quit_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Quit the program with a warning prompt.")
+        argue.force(parser)
+        parser.set_defaults(function=self.quit_function)
+        return parser
+
+
+    def get_bash_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Run a bash command.")
+        parser.add_argument("command", nargs="+",
+                            help="the bash command to run. "
+                                 "If it contains arguments with dashes, either use quotes or lead with -- .")
+        parser.set_defaults(function=self.bash_function)
+        return parser
+
+
+    def get_python_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Run a python command.")
+        parser.add_argument("command", nargs="+",
+                            help="The python command to run.")
+        parser.set_defaults(function=self.python_function)
+        return parser
+
+
+    def get_get_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Get a value of a variable.")
+        parser.add_argument("variable", nargs="*", help="the variable(s) to get. "
+                                                        "Ignore this argument to get all.")
+        parser.set_defaults(function=self.get_function)
+        return parser
+
+
+    def get_set_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Set a variable to a value.")
+        parser.add_argument("variable", help="the variable to change.")
+        parser.add_argument("value", help="the value to change it to.")
+        parser.set_defaults(function=self.set_function)
+        return parser
+
+
+    def get_reset_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Reset all, some or one variable to its default value.")
+        parser.add_argument("variable", nargs="*", help="the setting(s) to reset. "
+                                                        "Ignore this argument to reset all.")
+        parser.set_defaults(function=self.reset_function)
+        return parser
+
+
+    def get_read_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Read array(s).")
+        parser.add_argument("path", nargs="+",
+                            help="The path(s) of the array(s) to read_arrays_function. "
+                                 "Prefix of filename can also be used, e.g. leaving out the file suffix.")
+        parser.add_argument("-name", "--name", nargs="*", default=[],
+                            help="The naming to the array(s). "
+                                 "If this argument is ignored, the name will be the stem of the path.")
+        parser.add_argument("-inc", "--increment", action="store_true", 
+                            help="Read the most incremented version of the given name.")
+        parser.set_defaults(function=self.read_function)
+        return parser
+
+
+    def get_write_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Write array(s). If file aready exists there is numbering added by default.")
+        parser.set_defaults(function=self.write_function)
+        argue.force(parser)
+        argue.delimiter(parser)
+        # append makes it possible to use append const with the cost that args.name will be a jagged array
+        parser.add_argument("name", nargs="*", default=[], action="append", help="The name of the array(s) to write.")
+        parser.add_argument("-path", "--path", nargs="*", default=[],
+                            help="The path(s) to write the array(s) to. "
+                                 "Ignore to give default array suffix.")
+        parser.add_argument("-weights", "--weights", dest="name", action="append_const", const=self.weight_keys, default=[],
+                            help="Write weights to file using default name.")
+        
+        return parser
+
+
+    def get_array_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, 
+                                         description="Show array info. If no arrays are chosen, list arrays.")
+        argue.verbose(parser)
+        selection_group = parser.add_mutually_exclusive_group()
+        # append to allow for inheritance where other args add arrays to this
+        selection_group.add_argument("name", nargs="*", default=[], action="append", help="Name of array(s) selected.")
+        selection_group.add_argument("-a", "--all", action="store_true", help="Select all arrays.")
+        parser.add_argument("-reset", "--reset", action="store_true", help="Flag to delete selected array(s).")
+        
+        parser.set_defaults(function=self.array_function)
+        return parser
+
+    
+    def get_info_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Print info.")
+        parser.set_defaults(function=self.info_function)
+
+        return parser
+
+
+    def get_plot_parser(self):
+        parser = plot_separate.get_parser(False)
+        parser.set_defaults(function=self.plot_function)
+        return parser
+
+
+    def get_imshow_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Plot a matrix.")
+        parser.set_defaults(function=self.imshow_function)
+        parser.add_argument("name", help="Name of the array to plot.")
+        parser.add_argument("-path", "--path", metavar="filename",
+                            help="Filename for the saved plot. Default is array name with ending .pdf.")
+        parser.add_argument("-title", "--title", help="A title to add to the image")
+        
+        return parser
+
+    
+    def get_edge_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, 
+                                         description="Use selected array(s) to create or add to an edge table. "
+                                                     'The edge table is saved among the arrays with name "edges".')
+        parser.set_defaults(function=self.edge_function)
+        # append to allow for inheritance where other args add arrays to this
+        parser.add_argument("name", nargs="*", default=[], action="append", help="Name of the array(s) to use.")
+        parser.add_argument("-thres", "--threshold", type=float, default=0.001,
+                            help="The threshold for ignoring weak edge connections.")
+
+        return parser
+
+
+    def get_node_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Use selected array(s) to create or add to a node table. "
+                                                     'The node table is saved among the arrays with name "nodes".')
+        parser.set_defaults(function=self.node_function)
+        # append to allow for inheritance where other args add arrays to this
+        parser.add_argument("name", nargs="*", default=[], action="append", help="Name of the array(s) to use.")
+
+        return parser
+
+    # functions
+
+    def help_function(self):
+        """
+        Display help message.
+        :return: None
+        """
+        print("Run one of the functions:")
+        print(self.function_names)
+        print("Follow by -h/--help to get help for each function.")
+
+
+    def quit_function(self):
+        """
+        Code to run if quitting menu is chosen.
+        :return: False if quitting, True otherwise
+        """
+        if self.args.force: return False
+        return not io.confirm("Quit program (y/n)? ")
+
+
+    def bash_function(self):
+        """Run a bash command. """
+        # collect the command to one, it might be split in pieces and replace newlines
+        command = " ".join(self.args.command).replace('\n', ' ')
+        io.process(command)
+
+
+    def python_function(self):
+        """Run a python command. """
+        # collect the command to one, it might be split in pieces
+        try: exec(" ".join(self.args.command))
+        except Exception as exception: print("There was an error:", exception)
+
+
+    def get_function(self):
+        """Get the value of a variable. """
+        if not self.args.variable: self.args.variable = dir(config)
+        for variable in self.args.variable:
+            # ignore builtins
+            if not variable.startswith("__"):
+                attr = getattr(config, variable)
+                value = str(attr)
+                # ignore classes, modules, function, etc.
+                if not (value.startswith("<") and value.endswith(">")):
+                    if isinstance(attr, str): value = '"' + value + '"'
+                    print(variable, "=", value)
+
+
+    def set_function(self):
+        """Get the value of a variable. """
+        setattr(config, self.args.variable, eval(self.args.value))
+        self.update_menu_parser()
+
+
+    def reset_function(self):
+        """
+        Reset one, some or all settings.
+        :return: 
+        """
+        # if no variable is chosen, all are found and then reset
+        if not self.args.variable: self.args.variable = dir(config)
+        for variable in self.args.variable:
+            # ignore builtins
+            if not variable.startswith("__"):
+                try: setattr(config, variable, getattr(config, variable + "_default"))
+                # if there is no default value found we ignore it
+                except AttributeError: pass
+
+        self.update_menu_parser()
+
+
+    def read_function(self):
+        """
+        Read an array and assign it a name in a general array dict.
+        :return: 
+        """
+        if 0 != len(self.args.name) != len(self.args.path):
+            raise argparse.ArgumentError("If given name(s), as many should be given as the path argument.")
+
+        # find file in cwd using path input as prefix
+        paths = [pa.shortest_match_prefix(p) for p in self.args.path]
+        for i in range(len(paths)):
+            # if we found multiple matches, we choose filter for typical suffixes
+            if len(paths[i]) > 1: paths[i] = pa.match_suffix(config.array_suffixes, paths[i])
+            # raise errors if we still don't have a perfect match
+            if len(paths[i]) > 1: raise ValueError("Multiple files matched the given name")
+            if len(paths[i]) == 0: raise FileNotFoundError()
+            paths[i] = paths[i][0]
+
+        if not self.args.name: self.args.name = [Path(p).stem for p in paths]
+        
+        if self.args.increment:
+            paths = [pa.get_highest_increment(p) for p in paths]
+        
+        for path, name in zip(paths, self.args.name):
+            if not config.silent: print("reading array %s from path %s" % (name, path))
+            self.arrays[name] = rw.read_array(path)
+    
+
+    def write_function(self):
+        """
+        Write array(s) to path(s).
+        :return: 
+        """
+        self.args.name = co.unjag_list(self.args.name)
+        
+        if 0 != len(self.args.path) != len(self.args.name):
+            if len(self.args.path) != len(self.args.name) - len(self.weight_keys):
+                raise argparse.ArgumentTypeError("If given path(s), as many should be given as the name argument.")
+        
+        # use default suffix on variable names following the paths that were already given
+        self.args.path += [n + config.array_suffix for n in self.args.name[len(self.args.path):]]
+        
+        # check the names given have extensions on them
+        for i, name in enumerate(self.args.name):
+            name = Path(name)
+            if name.suffix:
+                self.args.path[i] = self.args.name[i]
+                self.args.name[i] = name.stem
+
+        # increment all paths with the same number
+        if not self.args.force and pa.exists(self.args.path):
+            self.args.path = pa.increment(self.args.path)
+
+        for name, path in zip(self.args.name, self.args.path):
+            if not name in self.arrays:
+                print("array {} not found".format(name))
+                continue
+            if not config.silent: print("writing array {} to {}".format(name, path))
+            rw.write_array(path, self.arrays[name], sep=self.args.sep)
+    
+    
+    def array_function(self):
+        """ Show info for array(s) or delete them depending on arguments. """
+        if self.args.all: self.args.name = list(self.arrays.keys())
+        else: self.args.name = co.unjag_list(self.args.name)
+        
+        if len(self.args.name) == 0:
+            return print("arrays:", list(self.arrays.keys()))
+        
+        if self.args.reset:
+            return self.remove_arrays(self.args.name)
+        
+        for name in self.args.name:
+            try: array = self.arrays[name]
+            except KeyError:
+                print("array name not recognized")
+                return
+            # clarify name if there are more than over array to summarize
+            if len(self.args.name) > 1: print("array:", name)
+            print("shape =", np.shape(array))
+            
+            # get statistics if it is an array of numbers
+            try:
+                mini, maxi, mean, std, median = ar.min(array), ar.max(array), ar.mean(array), ar.std(array), ar.median(array)
+            except TypeError:
+                # must be an array of strings
+                print(array)
+            else:
+                try: print("min = {:d}\tmax = {:d}".format(mini, maxi))
+                except ValueError: print("min = {:.4f}\tmax = {:.4f}".format(mini, maxi))
+                print("mean = {:.4f}\tstd = {:.4f}\tmedian = {:.4f}".format(mean, std, median))
+                if self.args.verbose: print(de.color_array(array))
+
+
+    def remove_arrays(self, keys=None):
+        """
+        Remove array(s) from memory
+        :param keys: ignore or use [] to remove all arrays
+        :return: 
+        """
+        if not keys:
+            self.arrays = {}
+            if self.args.verbose: print("all arrays removed from memory")
+        else:
+            for key in keys:
+                del self.arrays[key]
+                if self.args.verbose: print("array %s removed from memory" % key)
+    
+    
+    def info_function(self):
+        print("starting epoch =", config.epoch)
+
+
+    def plot_function(self):
+        self.args.tables = [self.arrays[t] for t in self.args.tables]
+        plot_separate.main(self.args)
+
+
+    def imshow_function(self):
+        if not self.args.path: self.args.path = Path(self.args.name).with_suffix(".pdf")
+        try: array = self.arrays[Path(self.args.name).stem]
+        except KeyError: return print("array name not recognized")
+        imshow(array, self.args.title)
+        imshow_write(self.args.path)
+        if not config.silent: print("written to", self.args.path)
+    
+    
+    def edge_function(self, args=None):
+        """
+        Make an edge table or add to existing one
+        :return: None
+        """
+        if args is None: args = self.args
+        args.name = co.unjag_list(args.name)
+        
+        if len(args.name) == 0:
+            return print("no array selected")
+        if not all(k in self.arrays for k in args.name):
+            return print("not all selected arrays found")
+        if not all(hasattr(self.arrays[k], "columns") for k in args.name):
+            return print("not all selected arrays have named axis")
+        
+        key = "edges"
+        edges = ar.arrays_to_edges({k: self.arrays[k] for k in args.name}, args.threshold, "type")
+        if key in self.arrays: edges = ar.concat_pandas((self.arrays[key], edges))
+        self.arrays[key] = edges
+
+
+    def node_function(self, args=None):
+        """
+        Make a node table or add to existing one
+        :return: None
+        """
+        if args is None: args = self.args
+        args.name = co.unjag_list(args.name)
+        
+        if len(args.name) == 0:
+            return print("no array selected")
+        if not all(k in self.arrays for k in args.name):
+            return print("not all selected arrays found")
+        if not all(hasattr(self.arrays[k], "columns") for k in args.name):
+            return print("not all selected arrays have named axis")
+        
+        # we cut off all after the first "_" so e.g. using key "pk_ko" we get the type "pk" 
+        arrays = {n.split("_")[0]: self.arrays[n].transpose() for n in args.name}
+        nodes = ar.concat_pandas(arrays, group="type")
+        nodes.index.name = "name"
+        key = "nodes"
+        if key in self.arrays: nodes = ar.concat_pandas((self.arrays[key], nodes))
+        self.arrays[key] = nodes
+    
+    # methods
+
+    def get_complete_words(self):
+        """
+        Define words to suggest for completion
+        :return: list of string words to suggest for word completion
+        """
+        words = [str(w) for w in Path.cwd().iterdir() if pa.has_suffix(w, config.array_suffixes)]
+        return words + self.function_names
+
+
+    # main_function
+
+    def interactive(self):
+        """
+        Run the main_function interactive menu
+        :return: 
+        """
+        print(self.prologue)
+
+        self.update_menu_parser()
+        complete_words = self.get_complete_words()
+
+        while True:
+            try: inp = feature_prompt(complete_words)
+            # allow for interrupting while writing a command
+            except KeyboardInterrupt:
+                io.print_overwrite("Interrupted\n")
+                continue
+            # allow empty input
+            if not inp: continue
+            try: self.args = argue.parse_args(self.parser, inp)
+            # don't quit entire program when displaying help messages
+            except SystemExit: continue
+            # run function and quit program on return value False
+            try:
+                if self.args.function() is False: break
+            except KeyboardInterrupt: io.print_overwrite("Interrupted\n")
+            # display errors without quitting entire program
+            except Exception: io.print_traceback()
+
+        print(self.epilogue)
+
+
+def main(network):
+    """
+    Main access to running a network either in single commandline or interactively.
+    :param network: an instance of Knocknet class or a child of it.
+    :return: 
+    """
+    # see if the commandline was given a function to run
+    try: function = network.args.function
+    # if it does not have the function attribute, it means the program is meant to simply start in interactive mode
+    except AttributeError: network.interactive()
+    # run the function that was given on commandline
+    else: function()
+
+
+if __name__ == '__main__':
+    # instantiate a new default network
+    main(config.network())
+    
+    
+

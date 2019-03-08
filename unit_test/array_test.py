@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+import numpy as np
+import pandas as pd
+from scipy import sparse as spsp
+import theano as th
+from theano import tensor as T
+from theano import sparse as sp
+from utilities import array_utils as ar
+
+"""
+This script is for testing if design functions are working.
+"""
+
+array00 = np.asarray([2, 3])
+array01 = np.asarray([1, 0])
+array02 = np.asarray([[2, -4], [3, 4]])
+array03 = np.asarray([[1, 1], [0, 1]])
+array00p = pd.DataFrame(array00)
+array01p = pd.DataFrame(array01)
+array02p = pd.DataFrame(array02)
+array03p = pd.DataFrame(array03)
+array00s = ar.shared(array00, "array00")
+array01s = ar.shared(array01, "array01")
+array02s = ar.shared(array02, "array02")
+array03s = ar.shared(array03, "array03")
+
+def test_is_sparse():
+    assert not ar.is_sparse(array00)
+    assert not ar.is_sparse(array00s)
+    assert ar.is_sparse(spsp.csc_matrix(array01))
+    assert ar.is_sparse(array01s)
+
+
+def test_sum():
+    assert ar.sum(array00) == 5
+    assert ar.sum(array00p) == 5
+
+
+def test_std():
+    assert ar.std(array00) == 0.5
+    assert ar.std(pd.DataFrame(array00)) == 0.5
+
+
+def test_std_across():
+    assert ar.std_across([array00, array01]) == 1
+    # doesn't work with 1 dimensional arrays
+    # assert ar.std_across([array00s, array01s]) == 1
+    assert ar.std_across([array02s, array03s]) == (.5 + 2.5 + 1.5 + 1.5) / 4
+
+
+def test_variable_to_array():
+    assert 2 in ar.variable_to_array(array00s)
+    assert 0 in ar.variable_to_array(array01s)
+
+
