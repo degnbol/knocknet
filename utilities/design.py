@@ -141,6 +141,7 @@ def color_pdarray(array):
     # a cell can be e.g. "-40.<precision>" excluding trailing space
     cell_width = config.precision + 4
     max_cells_vert = terminal_width = io.get_terminal_width()
+    print("max vert", max_cells_vert)
     max_cells_hori = int((terminal_width - index_width) / (cell_width + 1))
     
     # use ... if array is too big
@@ -150,8 +151,11 @@ def color_pdarray(array):
         array = ar.insert_column(array, half, "..", "...")
     if array.shape[0] > max_cells_vert:
         half = int((max_cells_vert - 1) / 2)
+        print("half", half)
         array = ar.remove_row_index(array, range(half, array.shape[0]-half))
+        print("len", array.shape[0])
         array = ar.insert_row(array, half, "..", "...")
+        print("len", array.shape[0])
     
     index = ["{:<{w}}".format(ind, w=index_width) for ind in array.index]
     header = ["{:>{w}}".format(h, w=cell_width) for h in array.columns]
