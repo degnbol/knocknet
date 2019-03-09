@@ -307,5 +307,60 @@ def names_to_nodes(names):
     return concat_pandas({k: to_nodes(n) for k,n in names.items()}, group="type")
 
 
+def is_pandas(array):
+    return hasattr(array, "columns")
 
+
+def remove_column_index(array, index):
+    """
+    Drop a range of columns from a pandas dataframe
+    :param array: pandas dataframe
+    :param index: iterable e.g. range or list or 1D array
+    :return: array with the columns determined by index removed
+    """
+    columns = np.asarray(array.columns)[index]
+    return array.drop(columns, axis=1)
+
+
+def remove_row_index(array, index):
+    """
+    Drop a range of rows from a pandas dataframe
+    :param array: pandas dataframe
+    :param index: iterable e.g. range or list or 1D array
+    :return: array with the rows determined by index removed
+    """
+    rows = np.asarray(array.index)[index]
+    return array.drop(rows, axis=0)
+
+
+def insert_column(array, index, column, value):
+    """
+    Insert a column in a pandas dataframe
+    :param array: pandas dataframe
+    :param index: position to insert the column in
+    :param column: string name of column to insert
+    :param value: value to insert in the row
+    :return: pandas dataframe
+    """
+    # we want to not do inline to be consistent with the insert_row function
+    array = array.copy()
+    array.insert(index, column, value)
+    return array
+
+
+def insert_row(array, index, row, value):
+    """
+    Insert a row in a pandas dataframe
+    :param array: pandas dataframe
+    :param index: position to insert the row in
+    :param row: string name of row to insert
+    :param value: value to insert in the row
+    :return: pandas dataframe
+    """
+    # there's something weird happening if you use "..." as pandas index
+    if row == "...": row = ".."
+    insert = pd.DataFrame(value, columns=array.columns, index=[row])
+    return pd.concat((array.iloc[:index,], insert, array.iloc[index:,]))
+    
+    
 

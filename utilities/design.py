@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 import colorsys
+import math
 import configurations as config
-from utilities import string_utils as st, math_utils as ma
+from utilities import string_utils as st, math_utils as ma, input_output as io, array_utils as ar
 from colorama import init, Fore, Back, Style
 init()
 
@@ -91,16 +92,66 @@ def color_array(array):
     except AttributeError: return color_nparray(array)
 
 
+def color_nparray(array):
+    """
+    Color a 2d numpy array and return the string that can be printed
+    :param array: numpy array
+    :return: 
+    """
+    def color_row(row):
+        return " ".join([color_cell_back(cell) for cell in row]) + " " + ansi_reset
+    def color_row_subset(row):
+        half = int(max_cells_hori/2)-1
+        cells = [color_cell_back(cell) for cell in row[:half]] \
+                + [ansi_reset + " ..."] \
+                + [color_cell_back(cell) for cell in row[-half:]]
+        return " ".join(cells) + " " + ansi_reset
+    
+    # cell example including trailing space: "-12.{precision} "
+    cell_width = 4 + config.precision + 1
+    max_cells_vert = terminal_width = io.get_terminal_width()
+    max_cells_hori = int(terminal_width / cell_width)
+
+    color_row_func = color_row if array.shape[1] <= max_cells_hori else color_row_subset
+    
+    if array.shape[0] <= max_cells_vert:
+        return "\n".join([color_row_func(row) for row in array])
+    
+    half_vert = int(max_cells_vert/2)-1
+    half_hori = min(int(array.shape[1] * cell_width / 2) - 1, (int(max_cells_hori/2)-1) * cell_width + 1)
+    out = [color_row_func(row) for row in array[:half_vert,]] \
+          + [" " * half_hori + "..."] \
+          + [color_row_func(row) for row in array[-half_vert:,]]
+    return "\n".join(out)
+    
+
 def color_pdarray(array):
     """
     Color a 2d pandas array and return the string that can be printed
     :param array: pandas array
     :return: 
     """
+    def _color_cell_back(value):
+        try: return color_cell_back(value)
+        except TypeError:
+            return ansi_reset + "{:>{w}}".format(value, w=cell_width)
+    
     # numpy arrays do not have this attribute
     index_width = max(len(str(ind)) for ind in array.index)
-    # a cell can be e.g. "-40.<precision>"
+    # a cell can be e.g. "-40.<precision>" excluding trailing space
     cell_width = config.precision + 4
+    max_cells_vert = terminal_width = io.get_terminal_width()
+    max_cells_hori = int((terminal_width - index_width) / (cell_width + 1))
+    
+    # use ... if array is too big
+    if array.shape[1] > max_cells_hori:
+        half = int((max_cells_hori - 1) / 2)
+        array = ar.remove_column_index(array, range(half, array.shape[1]-half))
+        array = ar.insert_column(array, half, "..", "...")
+    if array.shape[0] > max_cells_vert:
+        half = int((max_cells_vert - 1) / 2)
+        array = ar.remove_row_index(array, range(half, array.shape[0]-half))
+        array = ar.insert_row(array, half, "..", "...")
     
     index = ["{:<{w}}".format(ind, w=index_width) for ind in array.index]
     header = ["{:>{w}}".format(h, w=cell_width) for h in array.columns]
@@ -117,19 +168,7 @@ def color_pdarray(array):
     header = [" " * (index_width + 1)] + header
     out = ["".join(header)]
     for i_row, (_, row) in enumerate(array.iterrows()):
-        out += [" ".join([index[i_row]] + [color_cell_back(row[col]) for col in array.columns]) + " " + ansi_reset]
-    return "\n".join(out)
-
-
-def color_nparray(array):
-    """
-    Color a 2d numpy array and return the string that can be printed
-    :param array: numpy array
-    :return: 
-    """
-    out = []
-    for row in array:
-        out += [" ".join([color_cell_back(cell) for cell in row]) + " " + ansi_reset]
+        out += [" ".join([index[i_row]] + [_color_cell_back(row[col]) for col in array.columns]) + " " + ansi_reset]
     return "\n".join(out)
 
 

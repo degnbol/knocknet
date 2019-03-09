@@ -85,7 +85,7 @@ class Knocknet:
         :return: dict
         """
         return {"help": self.get_help_parser(), "quit": self.get_quit_parser(), "bash": self.get_bash_parser(), 
-                "py": self.get_python_parser(), "set": self.get_set_parser(), 
+                "python": self.get_python_parser(), "set": self.get_set_parser(), 
                 "reset": self.get_reset_parser(), "read": self.get_read_parser(), "write": self.get_write_parser(), 
                 "array": self.get_array_parser(), "info": self.get_info_parser(), "plot": self.get_plot_parser(), 
                 "imshow": self.get_imshow_parser(), "edge": self.get_edge_parser(), "node": self.get_node_parser()}
@@ -412,16 +412,13 @@ class Knocknet:
             print("shape =", np.shape(array))
             
             # get statistics if it is an array of numbers
-            try:
-                mini, maxi, mean, std, median = ar.min(array), ar.max(array), ar.mean(array), ar.std(array), ar.median(array)
-            except TypeError:
-                # must be an array of strings
-                print(array)
+            try: mini, maxi, mean, std, median = ar.min(array), ar.max(array), ar.mean(array), ar.std(array), ar.median(array)
+            except TypeError: pass # must be an array of strings
             else:
                 try: print("min = {:d}\tmax = {:d}".format(mini, maxi))
                 except ValueError: print("min = {:.4f}\tmax = {:.4f}".format(mini, maxi))
                 print("mean = {:.4f}\tstd = {:.4f}\tmedian = {:.4f}".format(mean, std, median))
-                if self.args.verbose: print(de.color_array(array))
+            if self.args.verbose: print(de.color_array(array))
 
 
     def remove_arrays(self, keys=None):
@@ -508,7 +505,7 @@ class Knocknet:
         Define words to suggest for completion
         :return: list of string words to suggest for word completion
         """
-        words = [str(w) for w in Path.cwd().iterdir() if pa.has_suffix(w, config.array_suffixes)]
+        words = [str(w.relative_to(Path.cwd())) for w in Path.cwd().iterdir() if pa.has_suffix(w, config.array_suffixes)]
         return words + self.function_names
 
 

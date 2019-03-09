@@ -2,6 +2,7 @@
 import sys
 import time
 import subprocess
+import shutil
 from traceback import format_exc
 import configurations as config
 from utilities import string_utils as st
@@ -79,3 +80,13 @@ def print_overwrite(*line, sep=" "):
 
 def print_traceback():
     print(format_exc())
+
+
+def get_terminal_width():
+    """
+    Get the number of characters that makes up the width of the terminal.
+    Defaults to 80.
+    :return: int terminal width
+    """
+    return shutil.get_terminal_size((80, 20))[0]
+
