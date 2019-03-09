@@ -152,6 +152,7 @@ def color_pdarray(array):
     if array.shape[0] > max_cells_vert:
         half = int((max_cells_vert - 1) / 2)
         print("half", half)
+        print("range", range(half, array.shape[0]-half))
         array = ar.remove_row_index(array, range(half, array.shape[0]-half))
         print("len", array.shape[0])
         array = ar.insert_row(array, half, "..", "...")

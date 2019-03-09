@@ -329,7 +329,9 @@ def remove_row_index(array, index):
     :param index: iterable e.g. range or list or 1D array
     :return: array with the rows determined by index removed
     """
+    print("idx len", len(array.index))
     rows = np.asarray(array.index)[index]
+    print("nump version", rows)
     return array.drop(rows, axis=0)
 
 
