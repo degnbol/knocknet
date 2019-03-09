@@ -3,12 +3,13 @@ import argparse
 from pathlib import Path
 import numpy as np
 import pandas as pd
+import theano as th
 import theano.tensor as T
 from utilities import array_utils as ar, read_write as rw, argument_parsing as argue, path_utils as pa
 from utilities import neural_network as ne
 import configurations as config
 from knocknet import Knocknet, main
-
+th.config.floatX = "float32"
 
 class Theanonet(Knocknet):
     
