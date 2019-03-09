@@ -332,6 +332,7 @@ def remove_row_index(array, index):
     print("idx len", len(array.index))
     rows = np.asarray(array.index)[index]
     print("nump version", rows)
+    print("nump version len", len(rows))
     return array.drop(rows, axis=0)
 
 
