@@ -255,6 +255,7 @@ class Knocknet:
         parser.set_defaults(function=self.node_function)
         # append to allow for inheritance where other args add arrays to this
         parser.add_argument("name", nargs="*", default=[], action="append", help="Name of the array(s) to use.")
+        parser.add_argument("-ko", "--knockout", action="store_true", help="Add knockouts datapoints to the node table.")
 
         return parser
 
@@ -492,9 +493,14 @@ class Knocknet:
         
         # we cut off all after the first "_" so e.g. using key "pk_ko" we get the type "pk" 
         arrays = {n.split("_")[0]: self.arrays[n].transpose() for n in args.name}
+        # if we don't want knockout data we are really just removing all contents of the arrays and only keeping the index
+        if not args.knockout: arrays = {k: arrays[k].drop(a.columns, axis=1) for k, a in arrays.items()}
+        # concat and add type column
         nodes = ar.concat_pandas(arrays, group="type")
         nodes.index.name = "name"
+        
         key = "nodes"
+        # if already exists, we append
         if key in self.arrays: nodes = ar.concat_pandas((self.arrays[key], nodes))
         self.arrays[key] = nodes
     
