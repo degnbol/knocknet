@@ -162,7 +162,10 @@ class Theanonet(Knocknet):
     
         argue.epoch(parser)
         argue.n_print_training(parser)
-        argue.batch_size(parser)
+        batch_args = parser.add_mutually_exclusive_group()
+        argue.batch_size(batch_args)
+        batch_args.add_argument("-batch-max", "--batch-max", action="store_true",
+                                help="Set the batch size to max, so all knockouts are used at the same time for gradient descent.")
         
         return parser
 
@@ -416,6 +419,9 @@ class Theanonet(Knocknet):
     
 
     def training_function(self):
+        # handle args
+        if self.args.batch_max: self.args.batch_size = self.get_n_knockouts()
+        # run training
         outputs = ne.train(self.train_func, [self.arrays['pk_ko'], self.arrays['tf_ko']], self.arrays['gene'], 
                            config.epoch, self.args.epochs, self.args.n_print_training, self.args.batch_size)
         # update current epoch for continued training

@@ -80,7 +80,7 @@ def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=10
     start_time = time.time()
     
     for epoch in range(start_epoch, start_epoch+epochs):
-        progress = ma.lerp_inverse(start_epoch, epochs, epoch)
+        progress = ma.lerp_inverse(start_epoch, start_epoch+epochs, epoch)
         output = {
             "epoch": epoch,
             "batch": ma.lerp_int(1, len(target), progress) if batch_size is None else batch_size
