@@ -76,7 +76,7 @@ class Knocknet:
     
     
     def get_commandline_functions(self):
-        return {"get": self.get_get_parser()}
+        return {"get": self.get_get_parser(), "cmd": self.get_command_parser()}
     
     
     def get_menu_functions(self):
@@ -85,10 +85,10 @@ class Knocknet:
         :return: dict
         """
         return {"help": self.get_help_parser(), "quit": self.get_quit_parser(), "bash": self.get_bash_parser(), 
-                "python": self.get_python_parser(), "set": self.get_set_parser(), 
-                "reset": self.get_reset_parser(), "read": self.get_read_parser(), "write": self.get_write_parser(), 
-                "array": self.get_array_parser(), "info": self.get_info_parser(), "plot": self.get_plot_parser(), 
-                "imshow": self.get_imshow_parser(), "edge": self.get_edge_parser(), "node": self.get_node_parser()}
+                "python": self.get_python_parser(), "set": self.get_set_parser(), "reset": self.get_reset_parser(), 
+                "read": self.get_read_parser(), "write": self.get_write_parser(), "array": self.get_array_parser(), 
+                "info": self.get_info_parser(), "plot": self.get_plot_parser(), "imshow": self.get_imshow_parser(), 
+                "edge": self.get_edge_parser(), "node": self.get_node_parser()}
 
 
     def get_menu_parser(self):
@@ -103,7 +103,7 @@ class Knocknet:
     
     def update_menu_parser(self):
         """
-        Update the parser stored in net.
+        Update the parser to handle all the input commands that are allowed in interactive mode.
         """
         self.function_names = []
         self.parser = self.get_menu_parser()
@@ -120,6 +120,13 @@ class Knocknet:
         parser = argparse.ArgumentParser(add_help=False, description="Quit the program with a warning prompt.")
         argue.force(parser)
         parser.set_defaults(function=self.quit_function)
+        return parser
+
+
+    def get_command_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Run commands in the program from file.")
+        parser.set_defaults(function=self.command_function)
+        parser.add_argument("file", type=argparse.FileType('r'), help="File with a command written on each line.")
         return parser
 
 
@@ -278,6 +285,20 @@ class Knocknet:
         """
         if self.args.force: return False
         return not io.confirm("Quit program (y/n)? ")
+
+
+    def command_function(self):
+        """
+        Run commands read from file
+        :return: False if to exit program
+        """
+        # allow all the commands for interactive mode in case we are running this in command line
+        self.update_menu_parser()
+        with self.args.file as file:
+            for line in file:
+                line = line.strip()
+                print("> " + line)
+                if self.run_input(line) is False: return False
 
 
     def bash_function(self):
@@ -514,6 +535,25 @@ class Knocknet:
         words = [str(w.relative_to(Path.cwd())) for w in Path.cwd().iterdir() if pa.has_suffix(w, config.array_suffixes)]
         return words + self.function_names
 
+    
+    def run_input(self, inp):
+        """
+        Run a text input command
+        :return: False if we should exit program
+        """
+        # allow empty input
+        if not inp: return
+        try:
+            self.args = argue.parse_args(self.parser, inp)
+        # don't quit entire program when displaying help messages
+        except SystemExit: return
+        # run function and quit program on return value False
+        try:
+            if self.args.function() is False: return False
+        except KeyboardInterrupt: io.print_overwrite("Interrupted\n")
+        # display errors without quitting entire program
+        except Exception: io.print_traceback()
+    
 
     # main_function
 
@@ -530,20 +570,9 @@ class Knocknet:
         while True:
             try: inp = feature_prompt(complete_words)
             # allow for interrupting while writing a command
-            except KeyboardInterrupt:
-                io.print_overwrite("Interrupted\n")
-                continue
-            # allow empty input
-            if not inp: continue
-            try: self.args = argue.parse_args(self.parser, inp)
-            # don't quit entire program when displaying help messages
-            except SystemExit: continue
-            # run function and quit program on return value False
-            try:
-                if self.args.function() is False: break
             except KeyboardInterrupt: io.print_overwrite("Interrupted\n")
-            # display errors without quitting entire program
-            except Exception: io.print_traceback()
+            else:
+                if self.run_input(inp) is False: break
 
         print(self.epilogue)
 
