@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import colorsys
-import math
 import configurations as config
-from net_utils import string_utils as st, math_utils as ma, input_output as io, array_utils as ar
+from degnlib.utilities import string_utils as st, math_utils as ma, input_output as io
+from utilities import array_utils as ar
 from colorama import init, Fore, Back, Style
 init()
 

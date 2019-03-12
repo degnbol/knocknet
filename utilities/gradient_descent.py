@@ -3,7 +3,7 @@ import theano
 from theano import sparse as sp
 import theano.tensor as T
 import numpy as np
-from net_utils import array_utils as au
+from utilities import array_utils as ar
 
 """
 Different update functions that can be used with theano.
@@ -47,7 +47,7 @@ def adam(cost, params, learning_rate=0.001, b1=0.9, b2=0.999, e=1e-8, gamma=1-1e
     b1_t = b1*gamma**(t-1)
 
     for param, grad in zip(params, grads):
-        sparse = au.is_sparse(param)
+        sparse = ar.is_sparse(param)
         if sparse:
             theta_previous = sp.dense_from_sparse(param)
             g = sp.dense_from_sparse(grad)
