@@ -3,7 +3,7 @@ import theano
 from theano import sparse as sp
 import theano.tensor as T
 import numpy as np
-from utilities import array_utils as ar
+from utilities import array_util as ar
 
 """
 Different update functions that can be used with theano.

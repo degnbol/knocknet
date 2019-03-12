@@ -4,8 +4,8 @@ import time
 import numpy as np
 import pandas as pd
 import theano as th
-from utilities import array_utils as ar, gradient_descent as gd, design as de
-from degnlib.degnutils import string_utils as st, math_utils as ma
+from utilities import array_util as ar, gradient_descent as gd, design as de
+from degnlib.degnutil import string_util as st, math_util as ma
 
 """
 This script is for neural network methods, e.g. code for batch sizes and train procedures.

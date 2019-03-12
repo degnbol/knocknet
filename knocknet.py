@@ -2,8 +2,8 @@
 from pathlib import Path
 import argparse
 import numpy as np
-from utilities import design as de, array_utils as ar
-from degnlib.degnutils import input_output as io, path_utils as pa, collection_utils as co, argument_parsing as argue
+from utilities import design as de, array_util as ar
+from degnlib.degnutil import input_output as io, path_util as pa, collection_util as co, argument_parsing as argue
 from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow

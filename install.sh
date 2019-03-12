@@ -1,3 +1,4 @@
+echo "install submodule"
 git submodule init
 git submodule update
 echo "install miniconda (or anaconda) if not already done."
