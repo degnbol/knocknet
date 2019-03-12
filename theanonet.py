@@ -5,9 +5,8 @@ import numpy as np
 import pandas as pd
 import theano as th
 import theano.tensor as T
-from net_utils import array_utils as ar, argument_parsing as argue2
-from net_utils import neural_network as ne
-from utilities import read_write as rw, argument_parsing as argue
+from utilities import array_utils as ar, neural_network as ne, argument_parsing as argue2
+from degnlib.utilities import read_write as rw, argument_parsing as argue
 import configurations as config
 from knocknet import Knocknet, main
 th.config.floatX = "float32"

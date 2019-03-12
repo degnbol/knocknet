@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-import numpy as np
 import pandas as pd
-import theano.tensor as T
-from net_utils import array_utils as ar, read_write as rw, argument_parsing as argue, path_utils as pa
-from net_utils import neural_network as ne
+from utilities import array_utils as ar, neural_network as ne
 import configurations as config
 from theanonet import Theanonet
 from knocknet import main
