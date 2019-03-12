@@ -2,8 +2,8 @@
 import sys
 import argparse
 import pandas as pd
-from utilities import read_write as rw
-from net_utils import array_utils as ar
+from degnlib.utilities import read_write as rw
+from utilities import array_utils as ar
 import matplotlib
 if sys.platform == "darwin": matplotlib.use("TkAgg")
 from matplotlib import pyplot as plt

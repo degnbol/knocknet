@@ -3,7 +3,7 @@ import sys
 import argparse
 import numpy as np
 from matplotlib.colors import Normalize
-from utilities import read_write as rw, input_output as io
+from degnlib.utilities import read_write as rw, input_output as io
 from pathlib import Path
 import matplotlib
 if sys.platform == "darwin": matplotlib.use("TkAgg")
@@ -68,7 +68,7 @@ def write(path):
 
 
 def main(args):
-    mat = rw.read_float_array(args.infile)
+    mat = rw.read_array(args.infile)
     plot(mat, args.title)
     write(args.outfile)
 

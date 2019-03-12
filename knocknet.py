@@ -2,9 +2,9 @@
 from pathlib import Path
 import argparse
 import numpy as np
-from net_utils import design as de, array_utils as ar
-from utilities import input_output as io, path_utils as pa, collection_utils as co, argument_parsing as argue
-from net_utils.feature_prompt import feature_prompt
+from utilities import design as de, array_utils as ar
+from degnlib.utilities import input_output as io, path_utils as pa, collection_utils as co, argument_parsing as argue
+from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
 import plot_separate
@@ -552,7 +552,7 @@ class Knocknet:
             if self.args.function() is False: return False
         except KeyboardInterrupt: io.print_overwrite("Interrupted\n")
         # display errors without quitting entire program
-        except Exception: io.print_traceback()
+        except Exception: io.log.error("command failed", exc_info=True)
     
 
     # main_function
