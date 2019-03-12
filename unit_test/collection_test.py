@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from utilities import collection_utils as co
+from net_utils import collection_utils as co
 
 """
 This script is for testing if string functions are working.

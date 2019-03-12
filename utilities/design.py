@@ -2,7 +2,7 @@
 import colorsys
 import math
 import configurations as config
-from utilities import string_utils as st, math_utils as ma, input_output as io, array_utils as ar
+from net_utils import string_utils as st, math_utils as ma, input_output as io, array_utils as ar
 from colorama import init, Fore, Back, Style
 init()
 

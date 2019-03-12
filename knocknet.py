@@ -2,9 +2,9 @@
 from pathlib import Path
 import argparse
 import numpy as np
-from utilities import (input_output as io, argument_parsing as argue, read_write as rw, path_utils as pa,
-                       design as de, array_utils as ar, collection_utils as co)
-from utilities.feature_prompt import feature_prompt
+from net_utils import design as de, array_utils as ar
+from utilities import input_output as io, path_utils as pa, collection_utils as co, argument_parsing as argue
+from net_utils.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
 import plot_separate

@@ -5,8 +5,9 @@ import numpy as np
 import pandas as pd
 import theano as th
 import theano.tensor as T
-from utilities import array_utils as ar, read_write as rw, argument_parsing as argue, path_utils as pa
-from utilities import neural_network as ne
+from net_utils import array_utils as ar, argument_parsing as argue2
+from net_utils import neural_network as ne
+from utilities import read_write as rw, argument_parsing as argue
 import configurations as config
 from knocknet import Knocknet, main
 th.config.floatX = "float32"
@@ -139,8 +140,8 @@ class Theanonet(Knocknet):
                                          description="Define network structure.")
         parser.set_defaults(function=self.define_network_function)
 
-        argue.lasso(parser)
-        argue.gradient_descent(parser)
+        argue2.lasso(parser)
+        argue2.gradient_descent(parser)
 
         parser.add_argument("-casc", "--max-cascade", type=int, metavar="float", default=config.max_cascade,
                             help="The number of times PK effects on PK is calculated, so the maximum length of a cascade.")
@@ -160,10 +161,10 @@ class Theanonet(Knocknet):
                                          description="Parse arguments that can describe how training should be performed.")
         parser.set_defaults(function=self.training_function)
     
-        argue.epoch(parser)
-        argue.n_print_training(parser)
+        argue2.epoch(parser)
+        argue2.n_print_training(parser)
         batch_args = parser.add_mutually_exclusive_group()
-        argue.batch_size(batch_args)
+        argue2.batch_size(batch_args)
         batch_args.add_argument("-batch-max", "--batch-max", action="store_true",
                                 help="Set the batch size to max, so all knockouts are used at the same time for gradient descent.")
         

@@ -1,3 +1,5 @@
+git submodule init
+git submodule update
 echo "install miniconda (or anaconda) if not already done."
 echo "create a python 3.5 (or 3.4) environment e.g."
 echo "conda create -n py35 python=3.5"

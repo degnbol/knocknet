@@ -3,7 +3,7 @@ import sys
 import argparse
 import numpy as np
 from matplotlib.colors import Normalize
-from utilities import read_write as rw
+from utilities import read_write as rw, input_output as io
 from pathlib import Path
 import matplotlib
 if sys.platform == "darwin": matplotlib.use("TkAgg")
@@ -74,5 +74,5 @@ def main(args):
 
 
 if __name__ == '__main__':
-    print("Plotting a matrix...")
+    io.log.info("Plotting a matrix...")
     main(get_args())
