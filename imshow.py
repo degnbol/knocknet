@@ -3,7 +3,7 @@ import sys
 import argparse
 import numpy as np
 from matplotlib.colors import Normalize
-from degnlib.utilities import read_write as rw, input_output as io
+from degnlib.degnutils import read_write as rw, input_output as io
 from pathlib import Path
 import matplotlib
 if sys.platform == "darwin": matplotlib.use("TkAgg")
