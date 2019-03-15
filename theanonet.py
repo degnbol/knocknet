@@ -6,7 +6,7 @@ import pandas as pd
 import theano as th
 import theano.tensor as T
 from utilities import array_util as ar, neural_network as ne, argument_parsing as argue2
-from degnlib.degnutil import read_write as rw, argument_parsing as argue
+from degnlib.degnutil import read_write as rw, argument_parsing as argue, input_output as io
 import configurations as config
 from knocknet import Knocknet, main
 th.config.floatX = "float32"
@@ -262,10 +262,10 @@ class Theanonet(Knocknet):
         messages = ["trained weight matrices...", "weight matrix masks...", "KO datapoints...", "constant matrices..."]
         
         for keys, message in zip([self.weight_keys, self.mask_keys, self.data_keys, self.constant_keys], messages):
-            if not config.silent: print(message)
+            io.log.info(message)
             for key in keys:
                 if key in self.arrays:
-                    if not config.silent: print("array %s already read, skipping" % key)
+                    io.log.info("array %s already read, skipping" % key)
                 else:
                     filename = key + config.array_suffix
                     if Path(filename).exists():
@@ -312,7 +312,7 @@ class Theanonet(Knocknet):
                 if key == 'pk_on_pk_mask':
                     message += " except from a PK to itself"
                     np.fill_diagonal(self.arrays[key], 0)
-                if not config.silent: print(message)  
+                io.log.warning(message)  
     
     
     def initialize_weights(self):
@@ -321,7 +321,7 @@ class Theanonet(Knocknet):
         """
         for key in self.weight_keys:
             if key not in self.arrays:
-                if not config.silent: print("initializing random values in weight matrix", key)
+                io.log.info("initializing random values in weight matrix", key)
                 # using the masks here as the starting point effectively limiting which weights can be nonzero
                 self.arrays[key] = ar.normal_matrix(self.arrays[key + '_mask'])
     
@@ -343,7 +343,7 @@ class Theanonet(Knocknet):
                 
                 if not ar.is_fully_named_pandas(self.arrays[key]):
                     # make an array into a pandas df with named columns
-                    if not config.silent: print("adding index and column names to", key)
+                    io.log.warning("adding index and column names to", key)
                     self.arrays[key] = ar.to_pandas(self.arrays[key], index, columns)
     
     
@@ -428,7 +428,7 @@ class Theanonet(Knocknet):
         config.epoch += self.args.epochs
         
         
-        if not config.silent: print("update the list of arrays with the trained weight values")
+        io.log.info("update the list of arrays with the trained weight values")
         for weight in self.weights:
             self.arrays[str(weight)] = ar.variable_to_array(weight)
         
@@ -444,7 +444,7 @@ class Theanonet(Knocknet):
         :return: 
         """
         pred = self.predict_func(self.arrays['pk_ko'], self.arrays['tf_ko'])
-        if not config.silent: print("update the arrays with the prediction")
+        io.log.info("update the arrays with the prediction")
         self.arrays[self.pred_keys[0]] = pred
         self.name_function()
     

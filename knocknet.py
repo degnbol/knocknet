@@ -374,7 +374,7 @@ class Knocknet:
             paths = [pa.get_highest_increment(p) for p in paths]
         
         for path, name in zip(paths, self.args.name):
-            if not config.silent: print("reading array %s from path %s" % (name, path))
+            io.log.warning("reading array %s from path %s" % (name, path))
             self.arrays[name] = rw.read_array(path)
     
 
@@ -407,7 +407,7 @@ class Knocknet:
             if not name in self.arrays:
                 print("array {} not found".format(name))
                 continue
-            if not config.silent: print("writing array {} to {}".format(name, path))
+            io.log.warning("writing array {} to {}".format(name, path))
             rw.write_array(path, self.arrays[name], sep=self.args.sep)
     
     
@@ -471,7 +471,7 @@ class Knocknet:
         except KeyError: return print("array name not recognized")
         imshow(array, self.args.title)
         imshow_write(self.args.path)
-        if not config.silent: print("written to", self.args.path)
+        io.log.warning("written to", self.args.path)
     
     
     def edge_function(self, args=None):
