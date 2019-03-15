@@ -7,7 +7,7 @@ from degnlib.degnutil import input_output as io, path_util as pa, collection_uti
 from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
-import plot_separate
+import plot
 import warnings
 warnings.simplefilter(action='ignore', category=FutureWarning)
 
@@ -226,7 +226,7 @@ class Knocknet:
 
 
     def get_plot_parser(self):
-        parser = plot_separate.get_parser(False)
+        parser = plot.get_parser(False)
         parser.set_defaults(function=self.plot_function)
         return parser
 
@@ -464,7 +464,7 @@ class Knocknet:
 
     def plot_function(self):
         self.args.tables = [self.arrays[t] for t in self.args.tables]
-        plot_separate.main(self.args)
+        plot.main(self.args)
 
 
     def imshow_function(self):

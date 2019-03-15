@@ -47,7 +47,7 @@ def training_function(inputs, weights, prediction, target, gradient_descent, las
     cost = MSE = ar.MSE(prediction, target)
     if lasso: cost += ar.lasso_cost(weights, lasso)
     updates = gd.updates[gradient_descent](cost=cost, params=weights)
-    return th.function(inputs=inputs + [target], outputs=[prediction, cost, MSE], updates=updates, allow_input_downcast=True)
+    return th.function(inputs=inputs + [target], outputs=[cost, MSE], updates=updates, allow_input_downcast=True)
 
 
 def prediction_function(inputs, prediction):
@@ -87,7 +87,7 @@ def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=10
     # check error at epoch zero
     print("Std before training = %.6f" % math.sqrt(train_function(*inputs, target)[-1]))
     
-    mses, outputs = [], []
+    costs, mses, outputs = [], [], []
     print_epochs = np.linspace(start_epoch, start_epoch+epochs, n_prints, endpoint=False).round()
     start_time = time.time()
     
@@ -100,15 +100,17 @@ def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=10
         
         # train on each batch
         for batch in yield_batch(*inputs, target, batch_size=output["batch"]):
-            _, _, mse = train_function(*batch)
+            cost, mse = train_function(*batch)
+            costs.append(cost)
             mses.append(mse)
         
         # time to print status
         if output["epoch"] in print_epochs:
+            output["cost"] = np.sqrt(costs).mean()
             output["std"] = np.sqrt(mses).mean()
             output["time"] = time.time() - start_time
             outputs.append(output)
-            mses = []
+            costs, mses = [], []
             _print_train(output)
             
     return pd.DataFrame(outputs)
@@ -132,7 +134,7 @@ def train_std(train_functions, inputs, target, weights, start_epoch=0, epochs=10
     # check error at epoch zero using the last one as a random choice
     print("Std before training = %.6f" % math.sqrt(train_functions[-1](*inputs, target)[-1]))
 
-    mses, outputs = [[] for _ in range(reps)], []
+    costs, mses, outputs = [[] for _ in range(reps)], [[] for _ in range(reps)], []
     start_time = time.time()
     
     for epoch in range(start_epoch, start_epoch + epochs):
@@ -143,7 +145,8 @@ def train_std(train_functions, inputs, target, weights, start_epoch=0, epochs=10
         batch_generators = [yield_batch(*inputs, target, batch_size=output["batch"]) for _ in range(reps)]
         for batches in zip(*batch_generators):
             for i, batch in enumerate(batches):
-                _, _, mse = train_functions[i](*batch)
+                cost, mse = train_functions[i](*batch)
+                costs[i].append(cost)
                 mses[i].append(mse)
 
         # time to print status
@@ -151,7 +154,8 @@ def train_std(train_functions, inputs, target, weights, start_epoch=0, epochs=10
             output = {
                 **output,
                 "epoch": epoch,
-                "cost std": np.sqrt(mses).mean(),
+                "cost": np.sqrt(costs).mean(),
+                "std": np.sqrt(mses).mean(),
                 "time": time.time() - start_time,
                 "rep std 1": ar.std_across([w[0] for w in weights]),
                 "rep std 2": ar.std_across([w[1] for w in weights]),
@@ -159,11 +163,11 @@ def train_std(train_functions, inputs, target, weights, start_epoch=0, epochs=10
             }
             
             outputs.append(output)
-            mses = [[] for _ in range(reps)]
-            _print_train_std(output)
+            costs, mses = [[] for _ in range(reps)], [[] for _ in range(reps)]
+            _print_train(output)
 
     return pd.DataFrame(outputs)
-
+    
 
 def _print_train(outputs, color=True):
     """
@@ -175,47 +179,11 @@ def _print_train(outputs, color=True):
     # maximum std that gives the upper bound of coloring.
     color_max_std = 0.2
     outputs = outputs.copy()
-    
-    values = outputs.copy()
-    keys = {k: k + "=" for k in outputs.keys()}
-    values["time"] = st.seconds_to_string(outputs["time"]).rjust(16, ' ')
-    
-    for k, v in values.items():
-        try: v = "{:4d}".format(v)
-        except ValueError: 
-            try: v = "{:9.6f}".format(v)
-            except ValueError: pass
-        values[k] = v
-
-    if color:
-        keys = {k: de.dim(v) for k, v in keys.items()}
-        values["epoch"] = de.bright(values["epoch"])
-        values["std"] = de.bright(values["std"])
-
-    message = "\t".join([keys[k] + values[k] for k in values.keys()])
-
-    if color:
-        # a number from 0 to 1 where 1 means min error, and 0 means max error
-        performance = 1 - min(1, outputs["std"] / color_max_std)
-        # color from dark red to 
-        message = de.color_back(message, ma.lerp(de.red_hue, de.green_hue, performance), performance, performance)
-    
-    print(message)
-    
-
-def _print_train_std(outputs, color=True):
-    """
-    Format and print info for training
-    :param outputs: dict of values to print
-    :param color: bool indicating if we will color and format text
-    :return: 
-    """
-    # maximum std that gives the upper bound of coloring.
-    color_max_std = 0.2
-    outputs = outputs.copy()
 
     values = outputs.copy()
     keys = {k: k + "=" for k in outputs.keys()}
+    give_color = {k: False for k in outputs.keys()}
+    
     values["time"] = st.seconds_to_string(outputs["time"]).rjust(16, ' ')
 
     for k, v in values.items():
@@ -223,18 +191,20 @@ def _print_train_std(outputs, color=True):
         except ValueError:
             try: v = "{:9.6f}".format(v)
             except ValueError: pass
+            # if it is float we want to color it
+            else: give_color[k] = True
         values[k] = v
 
     if color:
         keys = {k: de.dim(v) for k, v in keys.items()}
         values["epoch"] = de.bright(values["epoch"])
-        values["cost std"] = de.bright(values["cost std"])
+        values["std"] = de.bright(values["std"])
 
     messages = {k: keys[k] + values[k] for k in values.keys()}
 
     if color:
         for k in messages.keys():
-            if isinstance(outputs[k], int): continue
+            if not give_color[k]: continue
             # a number from 0 to 1 where 1 means min error, and 0 means max error
             try: performance = 1 - min(1, outputs[k] / color_max_std)
             except TypeError: continue
