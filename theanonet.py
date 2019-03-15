@@ -291,7 +291,7 @@ class Theanonet(Knocknet):
     def initialize_function(self):
         """
         Make sure arrays are set up correctly to use in the network.
-        Unless silent this will also print a few messages.
+        Unless quiet this will also print a few messages.
         """
         self.initialize_masks()
         self.initialize_weights()
@@ -300,7 +300,7 @@ class Theanonet(Knocknet):
     def initialize_masks(self):
         """
         Make sure masking arrays are set up correctly to use in the network.
-        Unless silent this will also print info about the net.
+        Unless quiet this will also print info about the net.
         """
         # make mask matrices if they are not already loaded.
         # the masks work by being the starting point of the weights, 
@@ -343,7 +343,7 @@ class Theanonet(Knocknet):
                 
                 if not ar.is_fully_named_pandas(self.arrays[key]):
                     # make an array into a pandas df with named columns
-                    io.log.warning("adding index and column names to", key)
+                    io.log.warning("adding index and column names to " + key)
                     self.arrays[key] = ar.to_pandas(self.arrays[key], index, columns)
     
     

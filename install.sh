@@ -15,7 +15,7 @@ echo "note if you try to install pytest it will change the other packages and br
 
 echo "on mac you will need some xcode command line tools..."
 xcode-select --install
-
+echo "add the knocknet folder to PATH and PYTHONPATH variables in your ~/.bashrc or ~/.bash_profile"
 echo "troubleshooting"
 echo "if there is a problem with theano not running, install newest package found in folder:"
 ls /Library/Developer/CommandLineTools/Packages/

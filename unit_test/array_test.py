@@ -2,10 +2,7 @@
 import numpy as np
 import pandas as pd
 from scipy import sparse as spsp
-import theano as th
-from theano import tensor as T
-from theano import sparse as sp
-from net_utils import array_utils as ar
+from utilities import array_util as ar
 
 """
 This script is for testing if design functions are working.
@@ -52,4 +49,10 @@ def test_variable_to_array():
     assert 2 in ar.variable_to_array(array00s)
     assert 0 in ar.variable_to_array(array01s)
 
-
+def test_index():
+    # basic pandas test, this should not fail unless there are installation and package issues
+    array00p == 2
+    assert ar.sum(ar.index(array02, array03 == 1)) == 2 - 4 + 4
+    assert ar.sum(ar.index(array02, array03p == 1)) == 2 - 4 + 4
+    assert ar.sum(ar.index(array02p, array03 == 1)) == 2 - 4 + 4
+    assert ar.sum(ar.index(array02p, array03p == 1)) == 2 - 4 + 4

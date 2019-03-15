@@ -19,8 +19,8 @@ def sum(array):
     :param array: numpy or pandas array
     :return: numpy number sum
     """
-    try: return array.values.sum()
-    except AttributeError: return array.sum()
+    try: return array.sum(skipna=True).sum()
+    except TypeError: return array.sum()
 
 
 def min(array):
@@ -56,9 +56,10 @@ def index(array, index):
     :return: array with same format as input array
     """
     if is_pandas(array) and not is_pandas(index):
-        return pd.DataFrame(array.values[index], columns=array.columns, index=array.index)
-    try: return array[index.values]
-    except AttributeError: return array[index]
+        return array[pd.DataFrame(index, columns=array.columns, index=array.index)]
+    if not is_pandas(array) and is_pandas(index):
+        return array[index.values]
+    return array[index]
 
 
 def std_across(arrays):

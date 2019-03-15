@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from net_utils import design as de
+from utilities import design as de
 
 """
 This script is for testing if design functions are working.
