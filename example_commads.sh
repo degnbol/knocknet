@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # find folder with data
 cd ../data_small
 # start program
@@ -42,8 +43,8 @@ imshow gene_pred -title "gene prediction"
 # open the .pdf files
 bash open gene.pdf gene_pred.pdf
 # make edges and nodes of the network to be read into cytoscape
-edge -thres 0.01
-node
+edge -net -thres 0.01
+node -net
 # inspect the edge table
 array edges
 # write them to file

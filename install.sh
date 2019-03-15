@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 echo "install submodule"
 git submodule init
 git submodule update

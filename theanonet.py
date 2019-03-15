@@ -368,7 +368,7 @@ class Theanonet(Knocknet):
             zeros_index = self.arrays[key + '_mask'] == 0
             if np.any(zeros_index):
                 print("checking weight", key)
-                fraction_is_zero = ar.sum(self.arrays[key][zeros_index] == 0) / ar.sum(zeros_index)
+                fraction_is_zero = ar.sum(ar.index(self.arrays[key], zeros_index) == 0) / ar.sum(zeros_index)
                 print("values that are zero when supposed to = {:.2f} %".format(fraction_is_zero.item() * 100))
                 # correct problems
                 self.arrays[key][zeros_index] = 0

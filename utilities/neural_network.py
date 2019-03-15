@@ -73,6 +73,15 @@ def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=10
     If not provided, it will increase from 1 to max through train.
     :return: None
     """
+    # check inputs
+    assert isinstance(inputs, list)
+    # force pandas to numpy
+    for i, input in enumerate(inputs):
+        try: inputs[i] = input.values
+        except AttributeError: pass
+    try: target = target.values
+    except AttributeError: pass
+    
     # check error at epoch zero
     print("Std before training = %.6f" % math.sqrt(train_function(*inputs, target)[-1]))
     

@@ -8,8 +8,6 @@ from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
 import plot_separate
-import warnings
-warnings.simplefilter(action='ignore', category=FutureWarning)
 
 """
 This script is a interactive access point for the project.

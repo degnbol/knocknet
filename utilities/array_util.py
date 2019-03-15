@@ -48,6 +48,19 @@ def std(array):
     except AttributeError: return array.std()
 
 
+def index(array, index):
+    """
+    What you would like array[index] to return, but it doesn't when mixing pandas and numpy arrays.
+    :param array: numpy or pandas array
+    :param index: numpy or pandas array
+    :return: array with same format as input array
+    """
+    if is_pandas(array) and not is_pandas(index):
+        return pd.DataFrame(array.values[index], columns=array.columns, index=array.index, dtype=array.dtype)
+    try: return array[index.values]
+    except AttributeError: return array[index]
+
+
 def std_across(arrays):
     """
     Get the mean standard deviation across arrays, 

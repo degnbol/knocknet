@@ -55,6 +55,7 @@ def main(args):
     fig.tight_layout()
     if args.outfile: plt.savefig(args.outfile)
     else: plt.show()
+    plt.clf()
 
 
 if __name__ == '__main__':

@@ -8,8 +8,6 @@ and can be changed for a specific run by importing this file and setting its var
 """
 
 # print options level
-verbose = verbose_default = False
-silent = silent_default = False
 precision = precision_default = 5
 np.set_printoptions(precision=precision, linewidth=300, suppress=True)
 # color and ascii formatting
