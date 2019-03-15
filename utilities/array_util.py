@@ -56,7 +56,7 @@ def index(array, index):
     :return: array with same format as input array
     """
     if is_pandas(array) and not is_pandas(index):
-        return pd.DataFrame(array.values[index], columns=array.columns, index=array.index, dtype=array.dtype)
+        return pd.DataFrame(array.values[index], columns=array.columns, index=array.index)
     try: return array[index.values]
     except AttributeError: return array[index]
 
