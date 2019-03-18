@@ -312,7 +312,7 @@ class Theanonet(Knocknet):
                 if key == 'pk_on_pk_mask':
                     message += " except from a PK to itself"
                     np.fill_diagonal(self.arrays[key], 0)
-                io.log.warning(message)  
+                io.log.info(message)  
     
     
     def initialize_weights(self):
@@ -343,7 +343,7 @@ class Theanonet(Knocknet):
                 
                 if not ar.is_fully_named_pandas(self.arrays[key]):
                     # make an array into a pandas df with named columns
-                    io.log.warning("adding index and column names to " + key)
+                    io.log.info("adding index and column names to " + key)
                     self.arrays[key] = ar.to_pandas(self.arrays[key], index, columns)
     
     
