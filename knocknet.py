@@ -304,7 +304,7 @@ class Knocknet:
     def bash_function(self):
         """Run a bash command. """
         # collect the command to one, it might be split in pieces and replace newlines
-        command = " ".join(self.args.command).replace('\n', ' ')
+        command = " ".join(self.args.command)
         io.process(command)
 
 
