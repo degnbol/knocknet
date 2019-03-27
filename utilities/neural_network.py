@@ -14,16 +14,16 @@ This script is for neural network methods, e.g. code for batch sizes and train p
 
 def yield_batch(*data, batch_size=1):
     """
-    Yield a batch one at a time from net.
-    :param data: a list of net collections. 
-    Each net collection has dimensions m x n, 
-    where m is the number of datapoints and n is the number of features for that specific net collection.
+    Yield a batch one at a time from array.
+    :param data: a list of iterable collections. 
+    Each array collection has dimensions m x n, 
+    where m is the number of datapoints and n is the number of features for that specific iterable collection.
     :param batch_size: 
     :return: a generator for batches
     """
     n_datapoints = len(data[0])
     for arg in data:
-        assert len(arg) == n_datapoints, "There is different number of datapoints among the net collections."
+        assert len(arg) == n_datapoints, "There is different number of datapoints among the array collections."
     
     indexes = np.arange(n_datapoints)
     np.random.shuffle(indexes)
@@ -62,10 +62,10 @@ def prediction_function(inputs, prediction):
 
 def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=100, batch_size=None):
     """
-    Perform the train loop given a train function and all the relevant net
+    Perform the train loop given a train function
     :param train_function: theano training function
-    :param inputs: net given as inputs to the network, e.g. list of arrays
-    :param target: the target net, e.g. an array
+    :param inputs: list given as inputs to the network, e.g. list of arrays
+    :param target: the target values, e.g. an array
     :param start_epoch: the starting epoch to count from
     :param epochs: number of times the entire dataset is reused
     :param n_prints: number of times to print status
@@ -118,10 +118,10 @@ def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=10
 
 def train_std(train_functions, inputs, target, weights, start_epoch=0, epochs=100, n_prints=100, batch_size=None):
     """
-    Perform the train loop given a train function and all the relevant net
+    Perform the train loop given a train function and all the relevant values
     :param train_functions: theano training functions
-    :param inputs: net given as inputs to the network, e.g. list of arrays
-    :param target: the target net, e.g. an array
+    :param inputs: values given as inputs to the network, e.g. list of arrays
+    :param target: the target values, e.g. an array
     :param weights: list of list of shared theano variables holding the weights
     :param start_epoch: the starting epoch to count from
     :param epochs: number of times the entire dataset is reused

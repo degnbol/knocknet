@@ -50,7 +50,7 @@ def std(array):
 
 def index(array, index):
     """
-    What you would like array[index] to return, but it doesn't when mixing pandas and numpy arrays.
+    Returns what you would like array[index] to return, but it doesn't when mixing pandas and numpy arrays.
     :param array: numpy or pandas array
     :param index: numpy or pandas array
     :return: array with same format as input array
@@ -217,6 +217,15 @@ def lasso_cost(weights, lasso):
         if is_sparse(weight): weight = sp.csm_data(weight)
         sums.append(T.mean(T.abs_(weight)))
     return bi.sum(sums) * lasso
+
+
+
+def l1norm(tensor):
+    return T.mean(T.abs_(tensor))
+
+
+def l2norm(tensor):
+    return T.mean(T.sqr(tensor))
 
 
 def is_fully_named_pandas(array):

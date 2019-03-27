@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+import argparse
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import theano as th
+import theano.tensor as T
+from theano.tensor.nlinalg import matrix_inverse as inv, AllocDiag
+from utilities import array_util as ar, neural_network as ne, argument_parsing as argue2, gradient_descent as gd
+from degnlib.degnutil import read_write as rw, argument_parsing as argue, input_output as io
+import configurations as config
+from knocknet import Knocknet, main
+import logging
+th.config.floatX = "float32"
+
+class Ebernet(Knocknet):
+    
+    # static and constant
+    weight_keys = ['weight']
+    mask_keys = ['mask']
+    data_keys = ['ko', 'gene']
+    
+    
+    def __init__(self):
+        super().__init__()
+        self.weight = None
+        self.train_func = None
+        self.predict_func = None
+    
+    
+    # argparse
+
+    def get_commandline_functions(self):
+        """
+        The parsers for the commands/functions available from commandline only
+        :return: 
+        """
+        menus = {"run": self.get_parser()}
+        return {**menus, **super().get_commandline_functions()}
+    
+    
+    def get_menu_functions(self):
+        """
+        The parsers only used within the program to run all menu functions and settings
+        :return: None
+        """
+        menus = {"read-arrays": self.get_read_arrays_parser(), "init": self.get_initialize_parser(), 
+                 "check": self.get_check_parser(), "define-network": self.get_define_network_parser(), 
+                 "train": self.get_training_parser(), "predict": self.get_prediction_parser()}
+        return {**menus, **super().get_menu_functions()}
+    
+    
+    def get_array_parser(self):
+        parser = super().get_array_parser()
+        parser.add_argument("-weights", "--weights", dest="name", action="append_const", const=self.weight_keys, default=[],
+                            help="add weights to the list of arrays to use.")
+        parser.add_argument("-masks", "--masks", dest="name", action="append_const", const=self.mask_keys, default=[],
+                            help="add masks to the list of arrays to use.")
+        return parser
+    
+    
+    def get_read_arrays_parser(self):
+        
+        """
+        Parser that manages all the inputs to read all the necessary files for this network setup.
+        :return: argparse.ArgumentParser 
+        """
+        parser = argparse.ArgumentParser(add_help=False, 
+                                         description="Read in the necessary arrays to use in the theano network.")
+        parser.set_defaults(function=self.read_arrays_function)
+    
+        parser.add_argument("-pk-ko", "--pk-ko", metavar="filename",
+                            help="The filename for a file with a matrix of protein kinase knock-outs where each line is a datapoint.")
+        parser.add_argument("-tf-ko", "--tf-ko", metavar="filename",
+                            help="The filename for a file with a matrix of transcription factor knock-outs where each line is a datapoint.")
+        parser.add_argument("-gene", "--gene", metavar="filename",
+                            help="The filename for a file with a matrix of gene expression levels relative to wild-type. "
+                                 "Each line is a datapoint. "
+                                 "It is important that this file is pre-processed so it has values in range [0;1] since the "
+                                 "predictions can only fall in this range and can never get accurate for values outside of it.")
+        
+        return parser
+
+
+    def get_initialize_parser(self):
+        """
+        :return: argparse.ArgumentParser 
+        """
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Initialize arrays for training, i.e. define arrays not read.")
+        parser.set_defaults(function=self.initialize_function)
+
+        return parser
+    
+    
+    def get_check_parser(self):
+        """
+        :return: argparse.ArgumentParser 
+        """
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Check arrays (weights), are masks working?")
+        parser.set_defaults(function=self.check_weights_function)
+
+        return parser
+
+    
+    def get_define_network_parser(self):
+        """
+        :return: argparse.ArgumentParser 
+        """
+        parser = argparse.ArgumentParser(add_help=False, description="Define network structure.")
+        parser.set_defaults(function=self.define_network_function)
+        argue2.lasso(parser)
+        argue2.gradient_descent(parser)
+        return parser
+    
+
+    def get_training_parser(self):
+        """
+        The parser that has arguments for training only.
+        :return: 
+        """
+        parser = argparse.ArgumentParser(add_help=False, formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+                                         description="Parse arguments that can describe how training should be performed.")
+        parser.set_defaults(function=self.training_function)
+    
+        argue2.epoch(parser)
+        argue2.n_print_training(parser)
+        batch_args = parser.add_mutually_exclusive_group()
+        argue2.batch_size(batch_args)
+        batch_args.add_argument("-batch-max", "--batch-max", action="store_true",
+                                help="Set the batch size to max, so all knockouts are used at the same time for gradient descent.")
+        
+        return parser
+
+
+    def get_prediction_parser(self):
+        """
+        The parser that has arguments for prediction only.
+        :return: 
+        """
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Run prediction given the network has been defined with trained weights.")
+        parser.set_defaults(function=self.prediction_function)
+        return parser
+        
+    
+    def get_edge_parser(self):
+        """
+        Add an argument to the parent edge parser 
+        so we don't have to write names of all the arrays we are interested in.
+        :return: argparse.ArgumentParser
+        """
+        parser = super().get_edge_parser()
+        parser.add_argument("-weight", "--weight", dest="name", action="append_const", const=["weight"],
+                            default=[], help="Create all edges needed for a full network.")
+        return parser
+    
+    
+    def get_node_parser(self):
+        """
+        Add an argument to the parent node parser 
+        so we don't have to write names of all the arrays we are interested in.
+        :return: argparse.ArgumentParser
+        """
+        parser = super().get_node_parser()
+        parser.add_argument("-net", "--network", dest="name", action="append_const", const=self.data_keys, default=[],
+                            help="Create all edges needed for a full network.")
+        return parser
+    
+    
+    def get_parser(self):
+        """
+        Get all the needed arguments to run both reading, training and writing functionality in one go.
+        :return: 
+        """
+        subparsers = [self.get_read_arrays_parser(), self.get_define_network_parser(), self.get_training_parser()]
+        parser = argparse.ArgumentParser(add_help=False, parents=subparsers, conflict_handler='resolve',
+                                         description="Ebernet. Read arrays, initialize, check weights, print info, define network, "
+                                                     "train, predict, create node and edge tables, and write them to file.")
+        parser.set_defaults(function=self.main_function)
+        argue.force(parser)
+        parser.add_argument("-thres", "--threshold", type=float, default=0.001,
+                            help="The threshold for ignoring weak edge connections.")
+
+        return parser
+    
+    
+    # functions
+
+    def main_function(self):
+        print("read matrices")
+        self.read_arrays_function()
+        self.initialize_function()
+        self.check_weights_function()
+        self.info_function()
+        print("define network")
+        self.define_network_function()
+        print("run training")
+        self.training_function()
+        print("run prediction")
+        self.prediction_function()
+        print("make edges and ndoes")
+        command = "-net"
+        self.node_function(argue.parse_args(self.get_node_parser(), command))
+        if self.args.threshold: command += " -thres " + str(self.args.threshold)
+        self.edge_function(argue.parse_args(self.get_edge_parser(), command))
+        print("write edges and nodes")
+        command = "edges nodes -path edges.csv nodes.csv -sep ,"
+        if self.args.force: command += " --force"
+        self.args = argue.parse_args(self.get_write_parser(), command)
+        self.write_function()
+    
+    
+    def read_arrays_function(self):
+        """
+        Read matrices if a path is given in parsed arguments.
+        """
+        messages = ["trained weights matrices...", "weights matrix masks...", "KO datapoints..."]
+        
+        for keys, message in zip([self.weight_keys, self.mask_keys, self.data_keys], messages):
+            io.log.info(message)
+            for key in keys:
+                if key in self.arrays:
+                    io.log.info("array %s already read, skipping" % key)
+                else:
+                    filename = key + config.array_suffix
+                    if Path(filename).exists():
+                        print("reading", key, filename)
+                        self.arrays[key] = rw.read_array(filename)
+    
+    
+    def initialize_function(self):
+        """
+        Make sure arrays are set up correctly to use in the network.
+        Unless quiet this will also print a few messages.
+        """
+        self.initialize_weight()
+        self.arrays['weight'] = self.mask(self.arrays['weight'])
+        # not so necessary but let's add it for good measure
+        self.arrays['mask'] = self.get_mask()
+    
+    
+    def mask(self, weight):
+        """
+        Mask the weight.
+        """
+        # make mask matrix if not already loaded.
+        # the masks work by being the starting point of the weights, 
+        # the zero values cannot be trained since there is no gradient for a value of zero.
+        weight = mask(weight)
+        io.log.info("self connections removed (diagonal of weight matrix)")
+        if "mask" in self.arrays:
+            weight = mask(weight, self.arrays["mask"])
+            io.log.info("mask applied")
+        if "TF_mask" in self.arrays:
+            weight = mask_TF(weight, self.arrays["TF_mask"])
+            io.log.info("TF mask applied")
+        if "PK_mask" in self.arrays:
+            weight = mask_TF(weight, self.arrays["PK_mask"])
+            io.log.info("PK mask applied")
+        return weight
+    
+    
+    def initialize_weight(self):
+        """
+        Initialize random values in weights if they are not already present
+        """
+        if 'weight' not in self.arrays:
+            io.log.info("initializing random values in weight matrix")
+            # using the masks here as the starting point effectively limiting which weights can be nonzero
+            self.arrays['weight'] = weight(self.get_n_tf() + self.get_n_pk())
+    
+    
+    def info_function(self):
+        """
+        Print some general info and quality checks
+        """
+        super().info_function()
+        print("num PKs =", self.get_n_pk())
+        print("num TFs =", self.get_n_tf())
+        print("num genes =", self.get_n_gene())
+        print("num datapoints =", self.get_n_knockouts())
+        print("num parameters = %d" % self.get_n_parameters())
+    
+    
+    def check_weights_function(self):
+        """
+        Verify the quality of the weights arrays.
+        """
+        # check weights
+        zeros_index = self.get_mask() == 0
+        fraction_is_zero = ar.sum(ar.index(self.arrays['weights'], zeros_index) == 0) / ar.sum(zeros_index)
+        level = logging.ERROR if fraction_is_zero < 1 else logging.INFO
+        io.log.log(level, "values that are zero when supposed to = {:.2f} %".format(fraction_is_zero.item() * 100))
+        
+
+    def define_network_function(self):
+        n_tf, n_pk = self.get_n_tf(), self.get_n_pk()
+        self.train_func = train_function(n_tf, n_pk, self.weight, self.args.gradient_descent, self.args.lasso)
+        self.predict_func = predict_function(n_tf, n_pk, self.weight)
+    
+    
+    def training_function(self):
+        # handle args
+        if self.args.batch_max: self.args.batch_size = self.get_n_knockouts()
+        # run training
+        outputs = ne.train(self.train_func, [self.arrays['ko']], self.arrays['gene'], 
+                           config.epoch, self.args.epochs, self.args.n_print_training, self.args.batch_size)
+        # update current epoch for continued training
+        config.epoch += self.args.epochs
+        
+        io.log.info("update the list of arrays with the trained weights values")
+        self.arrays["weight"] = ar.variable_to_array(self.weight)
+        
+        if "training" in self.arrays:
+            self.arrays["training"] = pd.concat((self.arrays["training"], outputs))
+        else:
+            self.arrays["training"] = outputs
+
+
+    def prediction_function(self):
+        """
+        Perform prediction given a defined and trained network
+        :return: 
+        """
+        self.arrays["gene_pred"] = self.predict_func(self.arrays['ko'])
+    
+    
+    # getters
+    
+    def get_mask(self):
+        return self.mask(np.ones(self.arrays['weight'].shape))
+    
+    
+    def get_n_pk(self):
+        """
+        Get the number of protein kinases
+        :return: int
+        """
+        return self.arrays['pk_ko'].shape[1]
+    
+    
+    def get_n_tf(self):
+        """
+        Get the number of transcription factors
+        :return: int
+        """
+        return self.arrays['tf_ko'].shape[1]
+    
+    
+    def get_n_gene(self):
+        """
+        Get the number of genes that are measured
+        :return: int 
+        """
+        return self.arrays['gene'].shape[1]
+    
+    
+    def get_n_knockouts(self):
+        """
+        Get the number of datapoints (knockouts)
+        :return: int 
+        """
+        return self.arrays['gene'].shape[0]
+    
+    
+    def get_n_parameters(self):
+        """
+        Count number of trainable parameters by summing over all nonzero values in all masks.
+        :return: int
+        """
+        return ar.sum(self.get_mask())
+
+
+
+def I_TF(n_TF, n_PK):
+    """
+    Assuming nodes are sorted to have TF and then PK we get I_TF which is the mask for TF rows.
+    :param n_TF: Number of TF
+    :param n_PK: Number of PK
+    :return: array with ones in diagonal for each TF and zeros for each PK
+    """
+    out = np.eye(n_TF + n_PK)
+    out[n_TF:, n_TF:] = 0
+    return out
+    
+
+def I_PK(n_TF, n_PK):
+    """
+    Assuming nodes are sorted to have TF and then PK we get I_PK which is the mask for PK rows.
+    :param n_TF: Number of TF
+    :param n_PK: Number of PK
+    :return: array with ones in diagonal for each PK and zeros for each TF
+    """
+    out = np.eye(n_TF + n_PK)
+    out[:n_TF, :n_TF] = 0
+    return out
+
+
+def weight(n):
+    """
+    Simply a matrix of random normal values where std decreases with size.
+    :param n: size of both shapes of the array
+    :return: array with gaussian distributed random values
+    """
+    return np.random.normal(scale=1. / n, size=(n, n))
+
+
+def mask(array, mask=None):
+    """
+    Remove diagonal in an array or use a masking array.
+    :param array: array to edit.
+    :param mask: optional mask to use, default is removing diagonal.
+    :return: given array with zeros inserted according to masking.
+    """
+    if mask is None: np.fill_diagonal(array, 0)
+    else: array[~mask] = 0
+    return array
+
+
+def mask_TF(weight, mask):
+    """
+    Disallow connections in weight matrix based on TF mask.
+    It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
+    :param weight: matrix where some values will be set to zero
+    :param mask: Mask that is used to set values to zero.
+    :return: weight matrix with some masked values set to zero.
+    """
+    _weight = weight[:mask.shape[0], :mask.shape[1]]
+    _weight[~mask] = 0
+    weight[:mask.shape[0], :mask.shape[1]] = _weight
+    return weight
+
+
+def mask_PK(weight, mask):
+    """
+    Disallow connections in weight matrix based on PK mask.
+    It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
+    :param weight: matrix where some values will be set to zero
+    :param mask: Mask that is used to set values to zero.
+    :return: weight matrix with some masked values set to zero.
+    """
+    _weight = weight[-mask.shape[0]:, -mask.shape[1]:]
+    _weight[~mask] = 0
+    weight[-mask.shape[0]:, -mask.shape[1]:] = _weight
+    return weight
+
+
+def B(weight, I_TF, I_PK):
+    return ar.mul(I_TF, inv(2*inv(weight.T) - I_PK))
+
+
+def c_k(ko_k):
+    # how a knockout is represented as log fold change value
+    # 1 -> -1, 0 -> 0
+    return -ko_k
+
+
+def U_k(ko_k):
+    return AllocDiag()(1 - ko_k)
+
+
+def e_k(x_k, B, c_k, U_k):
+    """
+    Get the error for a single experiment
+    :param x_k: 
+    :param B: 
+    :param c_k: 
+    :param U_k: 
+    :return: 
+    """
+    U_k_inv = inv(U_k)
+    return ar.mul(U_k_inv - B, x_k) - ar.mul(U_k_inv, c_k)
+
+
+def x_k(x_k, B, c_k, U_k, e=None):
+    """
+    Get a prediction/next time step of gene expression x using gene expression x.
+    :param x_k: node values
+    :param B: edge matrix for direct effects
+    :param c_k: intervention vector with the knockout value(s)
+    :param U_k: mask matrix that removes effects onto genes that are knocked out
+    :param e: optional error vector describing the general offset in data due to latent unknown variables and confounders.
+    If it is used it should be the same e_k for all k.
+    :return: x_k prediction that ideally should be the same as the given x_k
+    """
+    out = ar.mul(U_k, ar.mul(B, x_k)) + c_k
+    if e is None: return out
+    return out + ar.mul(U_k, e)
+
+
+def E(x, B, ko):
+    """
+    :param x: x_k column vectors aka matrix
+    :param B: B matrix
+    :param ko: ko_k column vectors aka matrix 
+    :return: e_k error vectors aka matrix
+    """
+    tensors = []
+    for k in range(x.shape[1]):
+        ko_k = ko[:,k]
+        tensors.append(e_k(x[:,k], B, c_k(ko_k), U_k(ko_k)))
+    return T.concatenate(tensors, axis=1)
+
+
+def X(x, B, ko, e=None):
+    """
+    Get a prediction/next time step of gene expression x using gene expression x.
+    :param x: x_k column vectors aka matrix. supposed equilibrium gene expression x.
+    :param B: 
+    :param ko: 
+    :param e: optional column vector e describing the general offset from latent (hidden) variables
+    :return: 
+    """
+    tensors = []
+    for k in range(x.shape[1]):
+        ko_k = ko[:, k]
+        tensors.append(x_k(x[:, k], B, c_k(ko_k), U_k(ko_k), e=e))
+    return T.concatenate(tensors, axis=1)
+
+
+def loss(E, weight=None, lasso=0.0):
+    """
+    Get loss with optional l-norm 1 included
+    :param E: variable error column vectors aka matrix
+    :param weight: variable matrix describing weights which can be used for l1-norm
+    :param lasso: coefficient (often called lambda) used on l1-norm
+    :return: list of losses, either [l2-norm] or [l2-norm + l1-norm, l2-norm]
+    """
+    l2 = ar.l2norm(E)
+    if not lasso or not weight: return [l2]
+    return [l2 + lasso * ar.l1norm(weight), l2]
+
+
+def train_function(n_TF, n_PK, weight, descent, lasso):
+    x, ko = T.fmatrix("x"), T.fmatrix("ko")
+    W = ar.shared(weight, "weight")
+    # x and ko are transposed since the vectors in the net are column vectors but we deal with multiple data points 
+    # as a list of datapoints making axis 0 denote the k-th experiment and axis 1 is the values within the experiment.
+    l = loss(E(x.T, B(W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK)), ko.T), W, lasso)
+    update = gd.updates[descent](cost=l[0], params=W)
+    return th.function(inputs=[ko, x], outputs=l, updates=update)
+
+
+def predict_function(n_TF, n_PK, W):
+    x, ko = T.fmatrix("x"), T.fmatrix("ko")
+    x_pred = X(x, B(W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK)), ko)
+    return th.function(inputs=[x, ko], outputs=x_pred)
+
+
+if __name__ == '__main__':
+    # instantiate a new Ebernet 
+    main(Ebernet())
+
