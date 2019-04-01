@@ -48,18 +48,18 @@ def std(array):
     except AttributeError: return array.std()
 
 
-def index(array, index):
+def index(array, idx):
     """
     Returns what you would like array[index] to return, but it doesn't when mixing pandas and numpy arrays.
     :param array: numpy or pandas array
-    :param index: numpy or pandas array
+    :param idx: numpy or pandas array
     :return: array with same format as input array
     """
-    if is_pandas(array) and not is_pandas(index):
-        return array[pd.DataFrame(index, columns=array.columns, index=array.index)]
-    if not is_pandas(array) and is_pandas(index):
-        return array[index.values]
-    return array[index]
+    if is_pandas(array) and not is_pandas(idx):
+        return array[pd.DataFrame(idx, columns=array.columns, index=array.index)]
+    if not is_pandas(array) and is_pandas(idx):
+        return array[idx.values]
+    return array[idx]
 
 
 def std_across(arrays):
