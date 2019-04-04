@@ -265,9 +265,13 @@ class Theanonet(Knocknet):
             io.log.info(message)
             for key in keys:
                 if key in self.arrays:
-                    io.log.info("array %s already read, skipping" % key)
+                    io.log.info("array {} already read, skipping".format(key))
                 else:
-                    filename = key + config.array_suffix
+                    # use what the user provided
+                    try: filename = getattr(self.args, key)
+                    except AttributeError: filename = None
+                    # otherwise we find default
+                    if not filename: filename = key + config.array_suffix
                     if Path(filename).exists():
                         print("reading", key, filename)
                         self.arrays[key] = rw.read_array(filename)
@@ -398,16 +402,16 @@ class Theanonet(Knocknet):
         # go through the network
         for gene_iteration in range(self.args.iterations):
             for cascade in range(self.args.max_cascade):
-                mat['pk'] = ar.mul(mat['pk_on_pk'], mat['pk'])
-                if mat['pred'] is not None: mat['pk'] = mat['pk'] + ar.mul(mat['gene_on_pk'], mat['pred'])
+                mat['pk'] = ar.dotT(mat['pk_on_pk'], mat['pk'])
+                if mat['pred'] is not None: mat['pk'] = mat['pk'] + ar.dotT(mat['gene_on_pk'], mat['pred'])
                 mat['pk'] = T.tanh(mat['pk'])
                 mat['pk'] = knockout(mat['pk'], mat['pk_ko'])
 
-            mat['tf'] = ar.mul(mat['pk_on_tf'], mat['pk'])
-            if mat['pred'] is not None: mat['tf'] = mat['tf'] + ar.mul(mat['gene_on_tf'], mat['pred'])
+            mat['tf'] = ar.dotT(mat['pk_on_tf'], mat['pk'])
+            if mat['pred'] is not None: mat['tf'] = mat['tf'] + ar.dotT(mat['gene_on_tf'], mat['pred'])
             mat['tf'] = T.tanh(mat['tf'])
             mat['tf'] = knockout(mat['tf'], mat['tf_ko'])
-            mat['gene'] = ar.mul(mat['tf_on_gene'], mat['tf'])
+            mat['gene'] = ar.dotT(mat['tf_on_gene'], mat['tf'])
             mat['pred'] = T.tanh(mat['gene'])
 
         # define the groups of variables needed for training and prediction

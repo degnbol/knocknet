@@ -12,24 +12,23 @@ This script is for neural network methods, e.g. code for batch sizes and train p
 """
 
 
-def yield_batch(*data, batch_size=1):
+def yield_batch(*args, batch_size=1, axis=0):
     """
     Yield a batch one at a time from array.
-    :param data: a list of iterable collections. 
-    Each array collection has dimensions m x n, 
-    where m is the number of datapoints and n is the number of features for that specific iterable collection.
-    :param batch_size: 
+    :param args: list of arrays. 
+    :param batch_size: number of datapoints given each yield
+    :param axis: the axis to yield batches along. This shape[axis] should be the same for all arrays given in args.
     :return: a generator for batches
     """
-    n_datapoints = len(data[0])
-    for arg in data:
-        assert len(arg) == n_datapoints, "There is different number of datapoints among the array collections."
+    n = args[0].shape[axis]
+    for arg in args:
+        assert arg.shape[axis] == n, "There is different number of datapoints among the array collections."
     
-    indexes = np.arange(n_datapoints)
+    indexes = np.arange(n)
     np.random.shuffle(indexes)
-    for i in range(0, n_datapoints, batch_size):
+    for i in range(0, n, batch_size):
         index = indexes[i:i+batch_size]
-        batches = [np.asarray(arg)[index] for arg in data]
+        batches = [arg.take(index, axis=axis) for arg in args]
         yield tuple(batches)
 
 
@@ -60,7 +59,7 @@ def prediction_function(inputs, prediction):
     return th.function(inputs=inputs, outputs=prediction, allow_input_downcast=True)
 
 
-def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=100, batch_size=None):
+def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=100, batch_size=None, axis=0):
     """
     Perform the train loop given a train function
     :param train_function: theano training function
@@ -71,18 +70,11 @@ def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=10
     :param n_prints: number of times to print status
     :param batch_size: number of datapoints used at a time. 
     If not provided, it will increase from 1 to max through train.
+    :param axis: argument for the yield_batch function
     :return: None
     """
     # check inputs
     assert isinstance(inputs, list)
-    # force pandas to numpy
-    as_numpy = False
-    if as_numpy:
-        for i, input in enumerate(inputs):
-            try: inputs[i] = input.values
-            except AttributeError: pass
-        try: target = target.values
-        except AttributeError: pass
     
     # check error at epoch zero
     print("Std before training = %.6f" % math.sqrt(train_function(*inputs, target)[-1]))
@@ -99,7 +91,7 @@ def train(train_function, inputs, target, start_epoch=0, epochs=100, n_prints=10
                   }
         
         # train on each batch
-        for batch in yield_batch(*inputs, target, batch_size=output["batch"]):
+        for batch in yield_batch(*inputs, target, batch_size=output["batch"], axis=axis):
             cost, mse = train_function(*batch)
             costs.append(cost)
             mses.append(mse)

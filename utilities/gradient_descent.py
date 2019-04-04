@@ -18,6 +18,7 @@ def sgd(cost, params, learning_rate=0.001):
     :param learning_rate: A number to indicate how fast to perform gradient descent.
     :return: A list of tuples where the first element is the variable to update and the second element is the update.
     """
+    if not isinstance(params, list): params = [params]
     updates = []
     grads = theano.grad(cost, params)
 
@@ -39,6 +40,8 @@ def adam(cost, params, learning_rate=0.001, b1=0.9, b2=0.999, e=1e-8, gamma=1-1e
     Modified for possibility of sparse param weight matrices by converting to dense and then back.
     The conversion happens after theano.grad is run so I hope the performance is still good.
     """
+    # we might have a single weight matrix or multiple in a list all a part of a model in different places.
+    if not isinstance(params, list): params = [params]
     updates = []
     grads = theano.grad(cost, params)
     alpha = learning_rate

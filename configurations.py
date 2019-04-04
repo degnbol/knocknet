@@ -31,7 +31,7 @@ array_suffixes = array_suffixes_default = [".mat", ".csv", ".tsv", ".txt"]
 # network
 # we have to import after setting the different settings values, 
 # since they are used while loading other files
-from theanonet import Theanonet
-network = network_default = Theanonet
+from ebernet import Ebernet
+network = network_default = Ebernet
 
 

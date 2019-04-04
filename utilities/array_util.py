@@ -161,15 +161,25 @@ def is_sparse(array):
     return hasattr(array, "toarray")
 
 
-def mul(weight, matrix):
-    """Matrix multiplication.
+def dot(a, b):
+    """
+    Theano dot that allows both sparse and dense for a but not flexible for b.
+    :param a: 
+    :param b: 
+    :return: 
+    """
+    return sp.structured_dot(a, b) if is_sparse(a) else T.dot(a, b)
+
+
+def dotT(weight, matrix):
+    """Transpose matrix multiplication. 
+    Transpose matrix and result as well. Purpose is to allow for vectors within each row that are weighed by the weight matrix.
     :param weight: sparse or dense weight m x n matrix, where m is number of features of output and n is number of 
     features for input.
     :param matrix: input n x p matrix, where n is number of features for input and p is number of input vectors.
     """
     assert weight is not None and matrix is not None
-    dot_func = sp.structured_dot if is_sparse(weight) else T.dot
-    return T.transpose(dot_func(weight, T.transpose(matrix)))
+    return T.transpose(dot(weight, T.transpose(matrix)))
 
 
 def zeros_like(sparse_matrix, name=None):
