@@ -88,7 +88,7 @@ class Knocknet:
                 "python": self.get_python_parser(), "set": self.get_set_parser(), "reset": self.get_reset_parser(), 
                 "read": self.get_read_parser(), "write": self.get_write_parser(), "array": self.get_array_parser(), 
                 "info": self.get_info_parser(), "plot": self.get_plot_parser(), "imshow": self.get_imshow_parser(), 
-                "edge": self.get_edge_parser(), "node": self.get_node_parser()}
+                "edge": self.get_edge_parser(), "node": self.get_node_parser(), "pcor": self.get_partial_correlation_parser()}
 
 
     def get_menu_parser(self):
@@ -124,9 +124,9 @@ class Knocknet:
 
 
     def get_command_parser(self):
-        parser = argparse.ArgumentParser(add_help=False, description="Run commands in the program from file.")
+        parser = argparse.ArgumentParser(add_help=False, description="Run commands in the program from file(s).")
         parser.set_defaults(function=self.command_function)
-        parser.add_argument("file", type=argparse.FileType('r'), help="File with a command written on each line.")
+        parser.add_argument("files", type=argparse.FileType('r'), nargs="+", help="Files with a command written on each line.")
         return parser
 
 
@@ -266,6 +266,21 @@ class Knocknet:
 
         return parser
 
+    
+    def get_partial_correlation_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Get partial correlation of a matrix of observations.")
+        parser.set_defaults(function=self.partial_correlation_function)
+        # append to allow for inheritance where other args add arrays to this
+        parser.add_argument("name", help="Name of the array to use. "
+                                         "By default each row is a variable and each column an observation.")
+        parser.add_argument("-out", "--out", default="pcor", help='Name for result.')
+        parser.add_argument("-colvar", "--column-variables", action="store_true", 
+                            help='Set flag if each column is a variable and each row an observation of all variables.')
+
+        return parser
+
+
     # functions
 
     def help_function(self):
@@ -294,11 +309,12 @@ class Knocknet:
         """
         # allow all the commands for interactive mode in case we are running this in command line
         self.update_menu_parser()
-        with self.args.file as file:
-            for line in file:
-                line = line.strip()
-                print("> " + line)
-                if self.run_input(line) is False: return False
+        for handle in self.args.files:
+            with handle as file:
+                for line in file:
+                    line = line.strip()
+                    print("> " + line)
+                    if self.run_input(line) is False: return False
 
 
     def bash_function(self):
@@ -525,6 +541,17 @@ class Knocknet:
         if key in self.arrays: nodes = ar.concat_pandas((self.arrays[key], nodes))
         self.arrays[key] = nodes
     
+    
+    def partial_correlation_function(self):
+        """
+        Make partial correlation for matrix of observations.
+        :return: 
+        """
+        arr = self.arrays[self.args.name]
+        if self.args.column_variables: arr = arr.T
+        self.arrays[self.args.out] = ar.partial_correlation(arr)
+    
+    
     # methods
 
     def get_complete_words(self):
@@ -541,8 +568,8 @@ class Knocknet:
         Run a text input command
         :return: False if we should exit program
         """
-        # allow empty input
-        if not inp: return
+        # allow empty input and comments
+        if not inp or inp.startswith("#"): return
         try:
             self.args = argue.parse_args(self.parser, inp)
         # don't quit entire program when displaying help messages

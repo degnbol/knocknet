@@ -4,6 +4,8 @@ import math
 import numpy as np
 import pandas as pd
 import theano as th
+from theano.tensor.nlinalg import matrix_inverse as tensor_inv
+from theano.tensor.extra_ops import fill_diagonal as tensor_fill_diagonal
 from theano import sparse as sp, tensor as T
 import scipy.sparse as spsp
 
@@ -157,6 +159,27 @@ def variable_to_array(variable):
     return array.toarray()  # don't use todense
 
 
+def col(vec):
+    """
+    Force a theano vector to be column vector
+    :param vec: 1d vector
+    :return: 2d column vector
+    """
+    return vec.dimshuffle(0, 'x')
+
+
+def super_dot(As, B):
+    """
+    Theano helper function
+    Do matrix multiplication (dot) as A . B but for each column in B a different A is used. 
+    :param As: list of As, assumed to have length of B shape 1 (width)
+    :param B: 
+    :return:
+    """
+    tensors = [col(As[i].dot(B[:, i])) for i in range(len(As))]
+    return T.concatenate(tensors, axis=1)
+
+
 def is_sparse(array):
     return hasattr(array, "toarray")
 
@@ -169,6 +192,21 @@ def dot(a, b):
     :return: 
     """
     return sp.structured_dot(a, b) if is_sparse(a) else T.dot(a, b)
+
+
+def inv(a):
+    if is_tensor(a): return tensor_inv(a)
+    return np.linalg.inv(a)
+
+
+def eye(n, m=None, k=0, dtype=None):
+    if is_tensor(n): return T.eye(n, m, k, dtype)
+    return np.eye(n, m, k, dtype)
+
+
+def fill_diagonal(a, val):
+    if is_tensor(a): return tensor_fill_diagonal(a, val)
+    return np.fill_diagonal(a, val)
 
 
 def dotT(weight, matrix):
@@ -229,13 +267,8 @@ def lasso_cost(weights, lasso):
     return bi.sum(sums) * lasso
 
 
-
-def l1norm(tensor):
-    return T.mean(T.abs_(tensor))
-
-
-def l2norm(tensor):
-    return T.mean(T.sqr(tensor))
+def is_tensor(a):
+    return hasattr(a, "eval")
 
 
 def is_fully_named_pandas(array):
@@ -394,6 +427,51 @@ def insert_row(array, index, row, value):
     if row == "...": row = ".."
     insert = pd.DataFrame(value, columns=array.columns, index=[row])
     return pd.concat((array.iloc[:index,], insert, array.iloc[index:,]))
-    
-    
 
+
+def covariance(arr):
+    """
+    Fix the small difference from symmetry that can occur in the covariance estimate.
+    :param arr: 
+    :return: 
+    """
+    return symmetric(np.cov(arr))
+
+
+def precision(arr):
+    """
+    Get the estimated precision matrix given observations.
+    Fix the small difference from symmetry that can occur in the inverse estimate.
+    :param arr: observations of variables. 
+    Each row is a variable, each column is observations across variables.
+    :return: estimated precision matrix. 
+    """
+    return symmetric(np.linalg.inv(covariance(arr)))
+
+
+def partial_correlation(arr):
+    """
+    Get the estimated partial correlation matrix given observations.
+    :param arr: observations of variables. 
+    Each row is a variable, each column is observations across variables.
+    :return: estimated partial correlation matrix. 
+    """
+    r_ij = precision(arr)
+    r_ii = r_jj = np.diag(r_ij)
+    pcor = -r_ij / np.sqrt(np.outer(r_ii, r_jj))
+    np.fill_diagonal(pcor, 1)
+    return pcor
+
+
+def symmetric(arr):
+    """
+    Force an array to be symmetrical by averaging.
+    :param arr: array that ideally is close to symmetric.
+    :return: symmetric array
+    """
+    return (arr + arr.T) / 2
+
+
+
+
+    

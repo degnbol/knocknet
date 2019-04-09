@@ -21,6 +21,10 @@ def n_print_training(parser):
 def lasso(parser):
     parser.add_argument("-lasso", "--lasso", type=float, default=config.lasso, metavar="positive float",
                         help="Weight of lasso. Default is 0 so turned off due to performance.")
+    
+def regularization(parser):
+    parser.add_argument("-reg", "--regularization", choices=['l1', 'mm'], default='l1',
+                        help="Regularization function, L1-norm, or Michaeles-Menten inspired.")
 
 
 def gradient_descent(parser):

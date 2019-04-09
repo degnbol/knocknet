@@ -70,4 +70,24 @@ def test_mul():
     assert np.all(ar.dot(array03sp, array02s).eval() == array03.dot(array02))
 
 
+def test_partial_correlation():
+    # from https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/matrpaco.htm
+    m = [[42.2, 11.2, 31.9, 167.1],
+         [48.6, 10.6, 13.2, 174.4],
+         [42.6, 10.6, 28.7, 160.8],
+         [39.0, 10.4, 26.1, 162.0],
+         [34.7,  9.3, 30.1, 140.8],
+         [44.5, 10.8,  8.5, 174.6],
+         [39.1, 10.7, 24.3, 163.7],
+         [40.1, 10.0, 18.6, 174.5],
+         [45.9, 12.0, 20.4, 185.7]]
+    pcor = [[ 1.0000, 0.4317, -0.4566,  0.1054],
+            [ 0.4317, 1.0000,  0.6972,  0.7268],
+            [-0.4566, 0.6972,  1.0000, -0.6478],
+            [ 0.1054, 0.7268, -0.6478,  1.0000]]
+    m = np.asarray(m).T
+    pcor = np.asarray(pcor)
+    
+    assert np.all(np.round(ar.partial_correlation(m), 4) == pcor)
+
 

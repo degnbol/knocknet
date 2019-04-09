@@ -18,7 +18,7 @@ color = color_default = True
 # the starting epoch, this can be changed to keep track of continued training
 epoch = epoch_default = 0
 epochs = epochs_default = 800
-n_print_training = n_print_training_default = 100
+n_print_training = n_print_training_default = 50
 lasso = lasso_default = 0.001
 gradient_descent = gradient_descent_default = "adam"
 max_cascade = max_cascade_default = 5
