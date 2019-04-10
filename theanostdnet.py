@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import pandas as pd
-from utilities import array_utils as ar, neural_network as ne
+from utilities import neural_network as ne
+from degnlib.degnutil import array_util as ar
 import configurations as config
 from theanonet import Theanonet
 from knocknet import main

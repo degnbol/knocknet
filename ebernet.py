@@ -6,8 +6,8 @@ import pandas as pd
 import theano as th
 import theano.tensor as T
 from theano.tensor.nlinalg import AllocDiag
-from utilities import array_util as ar, neural_network as ne, argument_parsing as argue2, gradient_descent as gd
-from degnlib.degnutil import read_write as rw, argument_parsing as argue, input_output as io, norm
+from utilities import neural_network as ne, argument_parsing as argue2, gradient_descent as gd
+from degnlib.degnutil import array_util as ar, read_write as rw, argument_parsing as argue, input_output as io, norm
 import configurations as config
 from knocknet import Knocknet, main
 import logging
@@ -119,6 +119,8 @@ class Ebernet(Knocknet):
         argue2.gradient_descent(parser)
         argue2.lasso(parser)
         argue2.regularization(parser)
+        # batch size cannot be dynamic, at least it is not implemented
+        argue2.batch_size(parser)
         return parser
     
 
@@ -133,10 +135,8 @@ class Ebernet(Knocknet):
     
         argue2.epoch(parser)
         argue2.n_print_training(parser)
-        batch_args = parser.add_mutually_exclusive_group()
-        argue2.batch_size(batch_args)
-        batch_args.add_argument("-batch-max", "--batch-max", action="store_true",
-                                help="Set the batch size to max, so all knockouts are used at the same time for gradient descent.")
+        # batch size cannot be dynamic, at least it is not implemented
+        argue2.batch_size(parser)
         
         return parser
 
@@ -340,21 +340,23 @@ class Ebernet(Knocknet):
         
 
     def define_network_function(self):
+        # manage args
         regularization = {"l1": norm.l1, "mm": norm.michaelis_menten}
         reg = regularization[self.args.regularization]
+        if not self.args.batch_size: self.args.batch_size = self.get_n_knockouts()
+        
         self.set_W()
-        self.train_func = train_function(self.n_tf, self.n_pk, self.get_n_knockouts(), self.W, 
+        self.train_func = train_function(self.n_tf, self.n_pk, self.args.batch_size, self.W, 
                                          self.args.gradient_descent, self.args.lasso, reg)
         self.predict_func = predict_function(self.n_tf, self.n_pk, self.get_n_knockouts(), self.W)
     
     
     def training_function(self):
-        # handle args. batch size cannot be dynamic, at least it is not implemented
-        if self.args.batch_max or not self.args.batch_size:
-            self.args.batch_size = self.get_n_knockouts()
+        # manage args
+        if not self.args.batch_size: self.args.batch_size = self.get_n_knockouts()
         # NOTE: x and ko are assumed to be column vectors of experiments aka. row vectors of genes, hence axis=1
         # run training
-        outputs = ne.train(self.train_func, [self.arrays['ko']], self.arrays['gene'], 
+        outputs = ne.train(self.train_func, [self.arrays['ko']], self.arrays['gene'].astype('float64', copy=False), 
                            config.epoch, self.args.epochs, self.args.n_print_training, self.args.batch_size, axis=1)
         # update current epoch for continued training
         config.epoch += self.args.epochs
@@ -384,6 +386,9 @@ class Ebernet(Knocknet):
         This function is similar to predict, except it keeps going and assumes the given weights are true.
         :return: 
         """
+        if not self.predict_func:
+            return print("run define-network first to define prediction function")
+        
         self.set_n_tf(self.args.n_tf)
         self.set_n_pk(self.args.n_pk)
         self.set_W()

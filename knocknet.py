@@ -2,8 +2,9 @@
 from pathlib import Path
 import argparse
 import numpy as np
-from utilities import design as de, array_util as ar
-from degnlib.degnutil import input_output as io, path_util as pa, collection_util as co, argument_parsing as argue, read_write as rw
+from utilities import design as de
+from degnlib.degnutil import (array_util as ar, input_output as io, path_util as pa, collection_util as co, 
+                              argument_parsing as argue, read_write as rw)
 from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
@@ -549,7 +550,8 @@ class Knocknet:
         """
         arr = self.arrays[self.args.name]
         if self.args.column_variables: arr = arr.T
-        self.arrays[self.args.out] = ar.partial_correlation(arr)
+        # make sure it is float64 so inverse is calculated correctly
+        self.arrays[self.args.out] = ar.partial_correlation(arr.astype('float64', copy=False))
     
     
     # methods

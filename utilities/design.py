@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 import colorsys
 import configurations as config
-from degnlib.degnutil import string_util as st, math_util as ma, input_output as io
-from utilities import array_util as ar
+from degnlib.degnutil import array_util as ar, string_util as st, math_util as ma, input_output as io
 from colorama import init, Fore, Back, Style
 init()
 

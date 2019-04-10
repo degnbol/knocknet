@@ -32,8 +32,8 @@ def gradient_descent(parser):
                         help="Gradient descent method to use.")
 
 
-def batch_size(parser):
-    parser.add_argument("-batch", "--batch-size", type=int,
+def batch_size(parser, default=None):
+    parser.add_argument("-batch", "--batch-size", type=int, default=default,
                         help="Batch size. If not provided, it will increase linearly from 1 to the number of datapoints.")
 
 

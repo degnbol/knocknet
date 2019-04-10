@@ -6,8 +6,8 @@ import pandas as pd
 import theano as th
 import theano.tensor as T
 from theano.tensor.nlinalg import AllocDiag
-from utilities import array_util as ar, neural_network as ne, argument_parsing as argue2, gradient_descent as gd
-from degnlib.degnutil import read_write as rw, argument_parsing as argue, input_output as io, norm
+from utilities import neural_network as ne, argument_parsing as argue2, gradient_descent as gd
+from degnlib.degnutil import array_util as ar, read_write as rw, argument_parsing as argue, input_output as io, norm
 import configurations as config
 from knocknet import Knocknet, main
 import logging
