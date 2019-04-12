@@ -82,8 +82,6 @@ class Ebernet(Knocknet):
         parser.add_argument("-gene", "--gene", metavar="filename",
                             help="The filename for a file with a matrix of gene expression levels relative to wild-type. "
                                  "Each row is a datapoint. ")
-        parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
-        parser.add_argument("-n-tf", "--n-tf", type=int, help="Number of transcription factors. n_pk + n_tf = n_gene.")
         
         return parser
     
@@ -121,6 +119,8 @@ class Ebernet(Knocknet):
         argue2.regularization(parser)
         # batch size cannot be dynamic, at least it is not implemented
         argue2.batch_size(parser)
+        parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
+        parser.add_argument("-n-tf", "--n-tf", type=int, help="Number of transcription factors. n_pk + n_tf = n_gene.")
         return parser
     
 
@@ -182,9 +182,7 @@ class Ebernet(Knocknet):
             description="Given edges for the net stored in self.arrays['weight'], "
                         "calculate node values iteratively until convergence or until stopped.")
         parser.set_defaults(function=self.synthesize_function)
-        parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
-        parser.add_argument("-n-tf", "--n-tf", type=int, help="Number of transcription factors. n_pk + n_tf = n_gene.")
-        parser.add_argument("-tol", "--tolerance", type=float, default=0.001,
+        parser.add_argument("-tol", "--tolerance", type=float, default=1e-10,
                             help="How much different a value is before we say that they are the same and convergence is reached.")
         parser.add_argument("-its", "--iterations", type=int, default=10000, help="Upper limit for number of iterations to perform.")
 
@@ -263,12 +261,6 @@ class Ebernet(Knocknet):
         if "tf_ko" in self.arrays and "pk_ko" in self.arrays and "ko" not in self.arrays:
             self.arrays["ko"] = ar.concat([self.arrays["tf_ko"], self.arrays["pk_ko"]])
         
-        self.set_n_tf(self.args.n_tf)
-        self.set_n_pk(self.args.n_pk)
-        # fall back on finding it from tf_ko and pk_ko files
-        if not self.n_tf and "tf_ko" in self.arrays: self.n_tf = self.arrays["tf_ko"].shape[0]
-        if not self.n_pk and "pk_ko" in self.arrays: self.n_pk = self.arrays["pk_ko"].shape[0]
-    
     
     def initialize_function(self):
         """
@@ -344,6 +336,17 @@ class Ebernet(Knocknet):
         regularization = {"l1": norm.l1, "mm": norm.michaelis_menten}
         reg = regularization[self.args.regularization]
         if not self.args.batch_size: self.args.batch_size = self.get_n_knockouts()
+
+        # set n_tf and n_pk
+        self.set_n_tf(self.args.n_tf)
+        self.set_n_pk(self.args.n_pk)
+        # fall back on finding it from tf_ko and pk_ko files
+        if not self.n_tf:
+            try: self.n_tf = self.arrays["tf_ko"].shape[0]
+            except KeyError: raise argparse.ArgumentTypeError("n_tf could not be determined")
+        if not self.n_pk:
+            try: self.n_pk = self.arrays["pk_ko"].shape[0]
+            except KeyError: raise argparse.ArgumentTypeError("n_pk could not be determined")
         
         self.set_W()
         self.train_func = train_function(self.n_tf, self.n_pk, self.args.batch_size, self.W, 
@@ -389,8 +392,6 @@ class Ebernet(Knocknet):
         if not self.predict_func:
             return print("run define-network first to define prediction function")
         
-        self.set_n_tf(self.args.n_tf)
-        self.set_n_pk(self.args.n_pk)
         self.set_W()
         self.arrays["gene"] = np.zeros(self.arrays['ko'].shape, dtype=floatX)
         for i in range(self.args.iterations):
@@ -401,7 +402,10 @@ class Ebernet(Knocknet):
             if diff < self.args.tolerance:
                 io.log.info("Reached convergence")
                 return
-        io.log.info("Reached max iterations")
+            elif diff > 1e10:
+                io.log.warning("Diverges")
+                return
+        io.log.warning("Reached max iterations")
     
     
     # methods
@@ -456,7 +460,8 @@ class Ebernet(Knocknet):
         Get the number of datapoints (knockouts)
         :return: int 
         """
-        return self.arrays['gene'].shape[1]
+        try: return self.arrays['ko'].shape[1]
+        except KeyError: return self.arrays['gene'].shape[1]
     
     
     def get_n_parameters(self):

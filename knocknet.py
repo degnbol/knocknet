@@ -89,7 +89,8 @@ class Knocknet:
                 "python": self.get_python_parser(), "set": self.get_set_parser(), "reset": self.get_reset_parser(), 
                 "read": self.get_read_parser(), "write": self.get_write_parser(), "array": self.get_array_parser(), 
                 "info": self.get_info_parser(), "plot": self.get_plot_parser(), "imshow": self.get_imshow_parser(), 
-                "edge": self.get_edge_parser(), "node": self.get_node_parser(), "pcor": self.get_partial_correlation_parser()}
+                "edge": self.get_edge_parser(), "node": self.get_node_parser(), "pcor": self.get_partial_correlation_parser(),
+                "eye": self.get_eye_parser(), "random": self.get_random_parser()}
 
 
     def get_menu_parser(self):
@@ -278,6 +279,34 @@ class Knocknet:
         parser.add_argument("-out", "--out", default="pcor", help='Name for result.')
         parser.add_argument("-colvar", "--column-variables", action="store_true", 
                             help='Set flag if each column is a variable and each row an observation of all variables.')
+
+        return parser
+
+    
+    def get_eye_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Create an identity matrix.")
+        parser.set_defaults(function=self.eye_function)
+        # append to allow for inheritance where other args add arrays to this
+        parser.add_argument("name", help="Naming of the identity matrix.")
+        parser.add_argument("shape", nargs="+", 
+                            help="Shape of the matrix. E.g. one or two integers or a name of another array which shape will be used.")
+
+        return parser
+    
+    def get_random_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Create a random matrix. Gaussian by default.")
+        parser.set_defaults(function=self.random_function)
+        # append to allow for inheritance where other args add arrays to this
+        parser.add_argument("name", help="Naming of the random matrix.")
+        parser.add_argument("shape", nargs="+", 
+                            help="Shape of the matrix. E.g. one or two integers or a name of another array which shape will be used.")
+        sparsity_parser = parser.add_mutually_exclusive_group()
+        sparsity_parser.add_argument("-sparse", "--sparsity", type=float, default=0., help="Probability that a value is left as zero.")
+        sparsity_parser.add_argument("-edge", "--max-edges", type=int, 
+                                     help="Number of nonzero entries in each column will be between 1 and this argument.")
+        parser.add_argument("-unif", "--uniform", nargs="*", type=int, help="Use uniform distribution with given lower and upper limit.")
 
         return parser
 
@@ -554,8 +583,50 @@ class Knocknet:
         self.arrays[self.args.out] = ar.partial_correlation(arr.astype('float64', copy=False))
     
     
+    def eye_function(self):
+        """
+        Make an identity matrix.
+        :return: 
+        """
+        self.parse_shape()
+        self.arrays[self.args.name] = np.eye(*self.args.shape)
+
+    def random_function(self):
+        """
+        Make a random matrix.
+        :return: 
+        """
+        self.parse_shape()
+        shape = self.args.shape
+        if len(shape) == 1: shape *= 2
+        if self.args.uniform is None: arr = np.random.randn(*shape)
+        else:
+            if not self.args.uniform: self.args.uniform = [0, 1]
+            arr = np.random.uniform(*self.args.uniform, size=shape)
+            
+        # remove some values with a sparsity mask
+        if self.args.sparsity:
+            p = [self.args.sparsity, 1 - self.args.sparsity]
+            arr *= np.random.choice([0, 1], p=p, size=shape)
+        elif self.args.max_edges:
+            arr *= ar.random_mask(self.args.max_edges, arr.shape)
+        self.arrays[self.args.name] = arr
+
+    
     # methods
 
+    def parse_shape(self):
+        if len(self.args.shape) > 2: raise argparse.ArgumentTypeError("Shape can max be 2 values")
+        for i, s in enumerate(self.args.shape):
+            try:
+                self.args.shape[i] = int(s)
+            except ValueError:
+                try:
+                    self.args.shape[i] = self.arrays[s].shape[i]
+                except KeyError:
+                    raise argparse.ArgumentTypeError("Could not understand shape argument")
+
+    
     def get_complete_words(self):
         """
         Define words to suggest for completion
