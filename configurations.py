@@ -34,4 +34,3 @@ array_suffixes = array_suffixes_default = [".mat", ".csv", ".tsv", ".txt"]
 from ebernet import Ebernet
 network = network_default = Ebernet
 
-

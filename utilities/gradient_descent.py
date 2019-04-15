@@ -72,12 +72,45 @@ def adam(cost, params, learning_rate=0.001, b1=0.9, b2=0.999, e=1e-8, gamma=1-1e
         # Update parameters
         theta = theta_previous - (alpha * m_hat) / (T.sqrt(v_hat) + e)
 
-        updates.append((m_previous, m))
-        updates.append((v_previous, v))
+        updates.append((m_previous, m.astype('float32')))
+        updates.append((v_previous, v.astype('float32')))
         if sparse: updates.append((param, sp.csc_from_dense(theta)))
-        else: updates.append((param, theta))
+        else: updates.append((param, theta.astype('float32')))
     updates.append((t, t + 1.))
     return updates
+
+
+def adam2(cost, params, lr=0.0002, b1=0.1, b2=0.001, e=1e-8):
+    """
+    Same as the other adam, although this one is closer to original.
+    :param cost: 
+    :param params: 
+    :param lr: 
+    :param b1: 
+    :param b2: 
+    :param e: 
+    :return: 
+    """
+    updates = []
+    grads = T.grad(cost, params)
+    i = theano.shared(np.float32(0.))
+    i_t = i + 1.
+    fix1 = 1. - (1. - b1) ** i_t
+    fix2 = 1. - (1. - b2) ** i_t
+    lr_t = lr * (T.sqrt(fix2) / fix1)
+    for p, g in zip(params, grads):
+        m = theano.shared(p.get_value() * 0.)
+        v = theano.shared(p.get_value() * 0.)
+        m_t = (b1 * g) + ((1. - b1) * m)
+        v_t = (b2 * T.sqr(g)) + ((1. - b2) * v)
+        g_t = m_t / (T.sqrt(v_t) + e)
+        p_t = p - (lr_t * g_t)
+        updates.append((m, m_t.astype('float32')))
+        updates.append((v, v_t.astype('float32')))
+        updates.append((p, p_t.astype('float32')))
+    updates.append((i, i_t.astype('float32')))
+    return updates
+
 
 
 updates = {'sgd':sgd, 'adam':adam}

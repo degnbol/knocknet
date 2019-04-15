@@ -12,6 +12,7 @@ import configurations as config
 from knocknet import Knocknet, main
 import logging
 th.config.floatX = floatX = "float32"
+np.set_printoptions(suppress=False)
 
 
 class Ebernet(Knocknet):
@@ -93,6 +94,8 @@ class Ebernet(Knocknet):
         parser = argparse.ArgumentParser(add_help=False,
                                          description="Initialize arrays for training, i.e. define arrays not read.")
         parser.set_defaults(function=self.initialize_function)
+        parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
+        parser.add_argument("-n-tf", "--n-tf", type=int, help="Number of transcription factors. n_pk + n_tf = n_gene.")
 
         return parser
     
@@ -121,6 +124,7 @@ class Ebernet(Knocknet):
         argue2.batch_size(parser)
         parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
         parser.add_argument("-n-tf", "--n-tf", type=int, help="Number of transcription factors. n_pk + n_tf = n_gene.")
+        parser.add_argument("-maskw", "--mask-w", action="store_true", help="Mask W using U_k instead of only B.")
         return parser
     
 
@@ -182,7 +186,7 @@ class Ebernet(Knocknet):
             description="Given edges for the net stored in self.arrays['weight'], "
                         "calculate node values iteratively until convergence or until stopped.")
         parser.set_defaults(function=self.synthesize_function)
-        parser.add_argument("-tol", "--tolerance", type=float, default=1e-10,
+        parser.add_argument("-tol", "--tolerance", type=float, default=1e-12,
                             help="How much different a value is before we say that they are the same and convergence is reached.")
         parser.add_argument("-its", "--iterations", type=int, default=10000, help="Upper limit for number of iterations to perform.")
 
@@ -267,6 +271,7 @@ class Ebernet(Knocknet):
         Make sure arrays are set up correctly to use in the network.
         Unless quiet this will also print a few messages.
         """
+        self.parse_n_tf_pk()
         self.initialize_weight()
         self.arrays['weight'] = self.mask(self.arrays['weight'])
         # not so necessary but let's add it for good measure
@@ -329,7 +334,7 @@ class Ebernet(Knocknet):
         fraction_is_zero = ar.sum(ar.index(self.arrays['weight'], zeros_index) == 0) / ar.sum(zeros_index)
         level = logging.ERROR if fraction_is_zero < 1 else logging.INFO
         io.log.log(level, "values that are zero when supposed to = {:.2f} %".format(fraction_is_zero.item() * 100))
-        
+    
 
     def define_network_function(self):
         # manage args
@@ -337,21 +342,11 @@ class Ebernet(Knocknet):
         reg = regularization[self.args.regularization]
         if not self.args.batch_size: self.args.batch_size = self.get_n_knockouts()
 
-        # set n_tf and n_pk
-        self.set_n_tf(self.args.n_tf)
-        self.set_n_pk(self.args.n_pk)
-        # fall back on finding it from tf_ko and pk_ko files
-        if not self.n_tf:
-            try: self.n_tf = self.arrays["tf_ko"].shape[0]
-            except KeyError: raise argparse.ArgumentTypeError("n_tf could not be determined")
-        if not self.n_pk:
-            try: self.n_pk = self.arrays["pk_ko"].shape[0]
-            except KeyError: raise argparse.ArgumentTypeError("n_pk could not be determined")
+        self.parse_n_tf_pk()
         
         self.set_W()
-        self.train_func = train_function(self.n_tf, self.n_pk, self.args.batch_size, self.W, 
-                                         self.args.gradient_descent, self.args.lasso, reg)
-        self.predict_func = predict_function(self.n_tf, self.n_pk, self.get_n_knockouts(), self.W)
+        self.train_func = train_function(self.n_tf, self.n_pk, self.W, self.args.gradient_descent, self.args.lasso, reg, self.args.mask_w)
+        self.predict_func = predict_function(self.n_tf, self.n_pk, self.W, self.args.mask_w)
     
     
     def training_function(self):
@@ -394,21 +389,40 @@ class Ebernet(Knocknet):
         
         self.set_W()
         self.arrays["gene"] = np.zeros(self.arrays['ko'].shape, dtype=floatX)
+        diffs = []
         for i in range(self.args.iterations):
             last = self.arrays["gene"]
             self.arrays["gene"] = self.predict_func(self.arrays['ko'], self.arrays["gene"])
             diff = abs(self.arrays["gene"] - last).mean()
-            io.log.info("Mean change: {}".format(diff))
+            diffs.append(diff)
             if diff < self.args.tolerance:
+                io.log.info("Mean changes: " + str(np.asarray(diffs)))
                 io.log.info("Reached convergence")
                 return
             elif diff > 1e10:
+                io.log.info("Mean changes: " + str(np.asarray(diffs)))
                 io.log.warning("Diverges")
                 return
+        io.log.info("Mean changes: " + str(np.asarray(diffs)))
         io.log.warning("Reached max iterations")
     
     
     # methods
+    
+    
+    def parse_n_tf_pk(self):
+        self.set_n_tf(self.args.n_tf)
+        self.set_n_pk(self.args.n_pk)
+        # fall back on finding it from tf_ko and pk_ko files
+        if not self.n_tf:
+            try: self.n_tf = self.arrays["tf_ko"].shape[0]
+            except KeyError:
+                raise argparse.ArgumentTypeError("n_tf could not be determined")
+        if not self.n_pk:
+            try: self.n_pk = self.arrays["pk_ko"].shape[0]
+            except KeyError:
+                raise argparse.ArgumentTypeError("n_pk could not be determined")
+    
     
     def shared(self, key):
         return th.shared(np.asarray(self.arrays[key], dtype=floatX), key)
@@ -557,25 +571,26 @@ def B_k(W, I_TF, I_PK, U_k):
     return B(U_k.dot(W), I_TF, I_PK)
 
 
-def B(W, I_TF, I_PK):
+def B(W, I_TF, I_PK, remove_diag=False):
     """
     Get B from W
     :param W: shared variable 
     :param I_TF: 
     :param I_PK: 
-    :param U_k: diagonal matrix with ones except for knockouts
-    :return: U_k W I_TF (2I - U_k W I_PK)^-1
+    :return: W I_TF (2I - W I_PK)^-1
     """
     I = ar.eye(W.shape[0], I_PK.shape[1])
     _B = W.dot(I_TF).dot(ar.inv(2 * I - W.dot(I_PK)))
-    # like W, B cannot have values in the diagonal
-    return ar.fill_diagonal(_B, 0)
+    # B cannot have values in the diagonal according to paper.
+    # consider implications on performance
+    if remove_diag: return ar.fill_diagonal(_B, 0)
+    return _B
 
 
 def c_k(ko_k):
     # how a knockout is represented as log fold change value
     # 1 -> -1, 0 -> 0
-    return -4 * ko_k
+    return (4 + np.random.randn(len(ko_k))) * ko_k
 
 
 def C(ko):
@@ -589,6 +604,11 @@ def U_k(ko_k):
 
 
 def U(ko):
+    """
+    
+    :param ko: 
+    :return: matrix U where each column is the U_k, so no longer the diag matrix as in lit. 
+    """
     return 1 - ko
 
 
@@ -604,19 +624,22 @@ def Ue_k(x_k, B_k, c_k, U_k):
     return (T.eye(B_k.shape[0]) - U_k.dot(B_k)).dot(x_k) - c_k
 
 
-def BX(X, W, I_TF, I_PK, ko, ks):
+def UBX(X, W, I_TF, I_PK, ko, mask_w=False):
     """
-    Get B @ X where B varies for each column in X since the knockouts are different for each experiment (column).
+    Get U_k @ B @ x for each (U_k,x) 
     :param X: columns of observations aka matrix
     :param W: trainable weights
     :param I_TF: 
     :param I_PK: 
     :param ko: 
-    :param ks: 
     :return: 
     """
-    Bs = [B_k(W, I_TF, I_PK, U_k(ko[:, k])) for k in range(ks)]
-    return ar.super_dot(Bs, X)
+    if mask_w:
+        Bs = [B_k(W, I_TF, I_PK, U_k(ko[:,k])) for k in range(13)]
+        return ar.super_dot(Bs, X)
+    else:
+        _BX = B(W, I_TF, I_PK).dot(X)
+        return U(ko) * _BX
 
 
 def UE(X, BX, ko):
@@ -669,30 +692,29 @@ def loss(UE, weight=None, lasso=0.0, reg=norm.l1):
     return [l2 + lasso * reg(weight), l2]
 
 
-def train_function(n_TF, n_PK, n_experiments, W, descent, lasso, reg):
+def train_function(n_TF, n_PK, W, descent, lasso, reg, mask_w=False):
     x, ko = T.fmatrix("x"), T.fmatrix("ko")
     # NOTE: x and ko are assumed to be column vectors of experiments aka. row vectors of genes, 
     # hence no transposing of x and ko
     # make sure diagonal is zero
-    _BX = BX(x, ar.fill_diagonal(W, 0), I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, n_experiments)
+    _BX = UBX(x, ar.fill_diagonal(W, 0), I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, mask_w)
     l = loss(UE(x, _BX, ko), W, lasso, reg)
     update = gd.updates[descent](cost=l[0], params=W)
     # allow_input_downcast=True to allow the ko ints to be changed to float32 in the model
     return th.function(inputs=[ko, x], outputs=l, updates=update, allow_input_downcast=True)
 
 
-def predict_function(n_TF, n_PK, n_experiments, W):
+def predict_function(n_TF, n_PK, W, mask_w=False):
     """
     theano function for calculating prediction of X at next time step.
     :param n_TF: int
     :param n_PK: int
-    :param n_experiments: int
     :param W: theano shared variable for weights. 
-    Cannot be numpy array since we want this function to change when W is changed. 
+    Cannot be numpy array since we want this function to change when W is changed.
     :return: theano function
     """
     x, ko = T.fmatrix("x"), T.fmatrix("ko")
-    _BX = BX(x, W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, n_experiments)
+    _BX = UBX(x, W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, mask_w)
     x_pred = X(_BX, ko)
     # allow_input_downcast=True to allow the ko ints to be changed to float32 in the model
     return th.function(inputs=[ko, x], outputs=x_pred, allow_input_downcast=True)

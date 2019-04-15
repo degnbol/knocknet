@@ -90,7 +90,7 @@ class Knocknet:
                 "read": self.get_read_parser(), "write": self.get_write_parser(), "array": self.get_array_parser(), 
                 "info": self.get_info_parser(), "plot": self.get_plot_parser(), "imshow": self.get_imshow_parser(), 
                 "edge": self.get_edge_parser(), "node": self.get_node_parser(), "pcor": self.get_partial_correlation_parser(),
-                "eye": self.get_eye_parser(), "random": self.get_random_parser()}
+                "eye": self.get_eye_parser(), "random": self.get_random_parser(), "rename": self.get_rename_parser()}
 
 
     def get_menu_parser(self):
@@ -310,6 +310,15 @@ class Knocknet:
 
         return parser
 
+    
+    def get_rename_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Rename an array.")
+        parser.set_defaults(function=self.rename_function)
+        parser.add_argument("name", help="Original name of array.")
+        parser.add_argument("out", help="New name of array.")
+        return parser
+    
 
     # functions
 
@@ -456,7 +465,7 @@ class Knocknet:
                 print("array {} not found".format(name))
                 continue
             io.log.info("writing array {} to {}".format(name, path))
-            rw.write_array(path, self.arrays[name], sep=self.args.sep)
+            rw.write_array(self.arrays[name], path, sep=self.args.sep)
     
     
     def array_function(self):
@@ -591,6 +600,7 @@ class Knocknet:
         self.parse_shape()
         self.arrays[self.args.name] = np.eye(*self.args.shape)
 
+    
     def random_function(self):
         """
         Make a random matrix.
@@ -603,14 +613,19 @@ class Knocknet:
         else:
             if not self.args.uniform: self.args.uniform = [0, 1]
             arr = np.random.uniform(*self.args.uniform, size=shape)
-            
+        
         # remove some values with a sparsity mask
         if self.args.sparsity:
             p = [self.args.sparsity, 1 - self.args.sparsity]
             arr *= np.random.choice([0, 1], p=p, size=shape)
         elif self.args.max_edges:
-            arr *= ar.random_mask(self.args.max_edges, arr.shape)
+            arr *= ar.random_mask(self.args.max_edges, arr.shape, True)
         self.arrays[self.args.name] = arr
+
+
+    def rename_function(self):
+        self.arrays[self.args.out] = self.arrays[self.args.name]
+        del self.arrays[self.args.name]
 
     
     # methods
