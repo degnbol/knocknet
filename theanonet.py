@@ -5,8 +5,9 @@ import numpy as np
 import pandas as pd
 import theano as th
 import theano.tensor as T
-from utilities import neural_network as ne, argument_parsing as argue2
-from degnlib.degnutil import array_util as ar, read_write as rw, argument_parsing as argue, input_output as io
+from utilities import argument_parsing as argue2
+from degnlib.degnutil import (array_util as ar, read_write as rw, argument_parsing as argue, input_output as io,
+                              pandas_util as panda, theano_util as thea, neural_network as ne)
 import configurations as config
 from knocknet import Knocknet, main
 th.config.floatX = "float32"
@@ -345,10 +346,10 @@ class Theanonet(Knocknet):
                 try: columns = self.arrays[columns + "_names"]
                 except KeyError: pass
                 
-                if not ar.is_fully_named_pandas(self.arrays[key]):
+                if not panda.is_fully_named_pandas(self.arrays[key]):
                     # make an array into a pandas df with named columns
                     io.log.info("adding index and column names to " + key)
-                    self.arrays[key] = ar.to_pandas(self.arrays[key], index, columns)
+                    self.arrays[key] = panda.to_pandas(self.arrays[key], index, columns)
     
     
     def info_function(self):
@@ -372,7 +373,7 @@ class Theanonet(Knocknet):
             zeros_index = self.arrays[key + '_mask'] == 0
             if np.any(zeros_index):
                 print("checking weight", key)
-                fraction_is_zero = ar.sum(ar.index(self.arrays[key], zeros_index) == 0) / ar.sum(zeros_index)
+                fraction_is_zero = panda.sum(panda.index(self.arrays[key], zeros_index) == 0) / panda.sum(zeros_index)
                 print("values that are zero when supposed to = {:.2f} %".format(fraction_is_zero.item() * 100))
                 # correct problems
                 self.arrays[key][zeros_index] = 0
@@ -392,7 +393,7 @@ class Theanonet(Knocknet):
         # convert matrices to variables
         for key in self.arrays:
             if key in self.weight_keys + self.constant_keys:
-                mat[key] = ar.shared(self.arrays[key], key)
+                mat[key] = thea.shared(self.arrays[key], key)
 
         # set starting point values
         mat['pred'] = None
@@ -402,16 +403,16 @@ class Theanonet(Knocknet):
         # go through the network
         for gene_iteration in range(self.args.iterations):
             for cascade in range(self.args.max_cascade):
-                mat['pk'] = ar.dotT(mat['pk_on_pk'], mat['pk'])
-                if mat['pred'] is not None: mat['pk'] = mat['pk'] + ar.dotT(mat['gene_on_pk'], mat['pred'])
+                mat['pk'] = thea.dotT(mat['pk_on_pk'], mat['pk'])
+                if mat['pred'] is not None: mat['pk'] = mat['pk'] + thea.dotT(mat['gene_on_pk'], mat['pred'])
                 mat['pk'] = T.tanh(mat['pk'])
                 mat['pk'] = knockout(mat['pk'], mat['pk_ko'])
 
-            mat['tf'] = ar.dotT(mat['pk_on_tf'], mat['pk'])
-            if mat['pred'] is not None: mat['tf'] = mat['tf'] + ar.dotT(mat['gene_on_tf'], mat['pred'])
+            mat['tf'] = thea.dotT(mat['pk_on_tf'], mat['pk'])
+            if mat['pred'] is not None: mat['tf'] = mat['tf'] + thea.dotT(mat['gene_on_tf'], mat['pred'])
             mat['tf'] = T.tanh(mat['tf'])
             mat['tf'] = knockout(mat['tf'], mat['tf_ko'])
-            mat['gene'] = ar.dotT(mat['tf_on_gene'], mat['tf'])
+            mat['gene'] = thea.dotT(mat['tf_on_gene'], mat['tf'])
             mat['pred'] = T.tanh(mat['gene'])
 
         # define the groups of variables needed for training and prediction
@@ -427,14 +428,14 @@ class Theanonet(Knocknet):
         if self.args.batch_max: self.args.batch_size = self.get_n_knockouts()
         # run training
         outputs = ne.train(self.train_func, [self.arrays['pk_ko'], self.arrays['tf_ko']], self.arrays['gene'], 
-                           config.epoch, self.args.epochs, self.args.n_print_training, self.args.batch_size)
+                           config.epoch, self.args.epochs, self.args.prints, self.args.batch_size)
         # update current epoch for continued training
         config.epoch += self.args.epochs
         
         
         io.log.info("update the list of arrays with the trained weight values")
         for weight in self.weights:
-            self.arrays[str(weight)] = ar.variable_to_array(weight)
+            self.arrays[str(weight)] = thea.variable_to_array(weight)
         
         if "training" in self.arrays:
             self.arrays["training"] = pd.concat((self.arrays["training"], outputs))
@@ -493,7 +494,7 @@ class Theanonet(Knocknet):
         Count number of trainable parameters by summing over all nonzero values in all masks.
         :return: int
         """
-        return sum(ar.sum(self.arrays[key]) for key in self.mask_keys)
+        return sum(panda.sum(self.arrays[key]) for key in self.mask_keys)
     
     
     def get_array_shape(self, key):
@@ -523,7 +524,7 @@ def knockout(tensor, indices):
     """
     assert tensor is not None and indices is not None
     if not T.any(indices): return tensor
-    return ar.set_indices(tensor, T.nonzero(indices), -1)
+    return thea.set_indices(tensor, T.nonzero(indices), -1)
 
 
 def _index_columns_id(name):

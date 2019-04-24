@@ -14,7 +14,7 @@ def epoch(parser):
 
 
 def n_print_training(parser):
-    parser.add_argument("-prints", "--prints", dest="n_print_training", type=int, metavar="positive integer",
+    parser.add_argument("-prints", "--prints", type=int, metavar="positive integer",
                         help="The number of times to print train status.", default=config.n_print_training)
 
 
@@ -28,7 +28,9 @@ def regularization(parser):
 
 
 def gradient_descent(parser):
-    parser.add_argument("-descent", "--gradient-descent", choices=['sgd', 'adam'], default=config.gradient_descent,
+    choices = ['SGD', 'Adam', 'Adamax', 'Adagrad', 'Adadelta', 'ASGD', 'RMSprop', 'Rprop']
+    choices += [c.lower() for c in choices]
+    parser.add_argument("-descent", "--gradient-descent", choices=choices, default=config.gradient_descent,
                         help="Gradient descent method to use.")
 
 

@@ -28,9 +28,3 @@ transcription_iterations = transcription_iterations_default = 5
 array_suffix = array_suffix_default = ".mat"
 array_suffixes = array_suffixes_default = [".mat", ".csv", ".tsv", ".txt"]
 
-# network
-# we have to import after setting the different settings values, 
-# since they are used while loading other files
-from ebernet import Ebernet
-network = network_default = Ebernet
-

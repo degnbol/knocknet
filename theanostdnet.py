@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import pandas as pd
-from utilities import neural_network as ne
-from degnlib.degnutil import array_util as ar
+from degnlib.degnutil import input_output as io, theano_util as thea, neural_network as ne
 import configurations as config
 from theanonet import Theanonet
 from knocknet import main
@@ -29,9 +28,9 @@ class Theanostdnet(Theanonet):
         # update current epoch for continued training
         config.epoch += self.args.epochs
 
-        if not config.silent: print("update the list of arrays with the trained weight values")
+        io.log.info("update the list of arrays with the trained weight values")
         for weight in self.weights[0]:
-            self.arrays[str(weight)] = ar.variable_to_array(weight)
+            self.arrays[str(weight)] = thea.variable_to_array(weight)
 
         if "training" in self.arrays:
             self.arrays["training"] = pd.concat((self.arrays["training"], outputs))

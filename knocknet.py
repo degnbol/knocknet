@@ -4,7 +4,7 @@ import argparse
 import numpy as np
 from utilities import design as de
 from degnlib.degnutil import (array_util as ar, input_output as io, path_util as pa, collection_util as co, 
-                              argument_parsing as argue, read_write as rw)
+                              argument_parsing as argue, read_write as rw, pandas_util as panda)
 from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
@@ -489,7 +489,9 @@ class Knocknet:
             print("shape =", np.shape(array))
             
             # get statistics if it is an array of numbers
-            try: mini, maxi, mean, std, median = ar.min(array), ar.max(array), ar.mean(array), ar.std(array), ar.median(array)
+            try:
+                mini, maxi, mean, std, median = panda.min(array), panda.max(array), panda.mean(array), \
+                                                panda.std(array), panda.median(array)
             except TypeError: pass # must be an array of strings
             else:
                 try: print("min = {:d}\tmax = {:d}".format(mini, maxi))
@@ -547,8 +549,8 @@ class Knocknet:
             return print("not all selected arrays have named axis")
         
         key = "edges"
-        edges = ar.arrays_to_edges({k: self.arrays[k] for k in args.name}, args.threshold, "type")
-        if key in self.arrays: edges = ar.concat_pandas((self.arrays[key], edges))
+        edges = panda.arrays_to_edges({k: self.arrays[k] for k in args.name}, args.threshold, "type")
+        if key in self.arrays: edges = panda.concat_pandas((self.arrays[key], edges))
         self.arrays[key] = edges
 
 
@@ -572,12 +574,12 @@ class Knocknet:
         # if we don't want knockout data we are really just removing all contents of the arrays and only keeping the index
         if not args.knockout: arrays = {k: arrays[k].drop(a.columns, axis=1) for k, a in arrays.items()}
         # concat and add type column
-        nodes = ar.concat_pandas(arrays, group="type")
+        nodes = panda.concat_pandas(arrays, group="type")
         nodes.index.name = "name"
         
         key = "nodes"
         # if already exists, we append
-        if key in self.arrays: nodes = ar.concat_pandas((self.arrays[key], nodes))
+        if key in self.arrays: nodes = panda.concat_pandas((self.arrays[key], nodes))
         self.arrays[key] = nodes
     
     
@@ -609,7 +611,7 @@ class Knocknet:
         self.parse_shape()
         shape = self.args.shape
         if len(shape) == 1: shape *= 2
-        if self.args.uniform is None: arr = np.random.randn(*shape)
+        if self.args.uniform is None: arr = ar.random_trunc(*shape)
         else:
             if not self.args.uniform: self.args.uniform = [0, 1]
             arr = np.random.uniform(*self.args.uniform, size=shape)
@@ -708,7 +710,8 @@ def main(network):
 
 if __name__ == '__main__':
     # instantiate a new default network
-    main(config.network())
+    from ebertorch import Ebertorch
+    main(Ebertorch())
     
     
 

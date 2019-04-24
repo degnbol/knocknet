@@ -6,8 +6,9 @@ import pandas as pd
 import theano as th
 import theano.tensor as T
 from theano.tensor.nlinalg import AllocDiag
-from utilities import neural_network as ne, argument_parsing as argue2, gradient_descent as gd
-from degnlib.degnutil import array_util as ar, read_write as rw, argument_parsing as argue, input_output as io, norm
+from utilities import argument_parsing as argue2
+from degnlib.degnutil import (array_util as ar, read_write as rw, argument_parsing as argue, input_output as io,
+                              pandas_util as panda, theano_util as thea, gradient_descent as gd)
 import configurations as config
 from knocknet import Knocknet, main
 import logging
@@ -263,7 +264,7 @@ class Ebernet(Knocknet):
         
         # use tf_ko and pk_ko if given instead of ko
         if "tf_ko" in self.arrays and "pk_ko" in self.arrays and "ko" not in self.arrays:
-            self.arrays["ko"] = ar.concat([self.arrays["tf_ko"], self.arrays["pk_ko"]])
+            self.arrays["ko"] = panda.concat([self.arrays["tf_ko"], self.arrays["pk_ko"]])
         
     
     def initialize_function(self):
@@ -323,6 +324,9 @@ class Ebernet(Knocknet):
         print("num genes =", self.get_n_gene())
         print("num datapoints =", self.get_n_knockouts())
         print("num parameters = %d" % self.get_n_parameters())
+        if "gene" in self.arrays: print("gene shape:", self.arrays["gene"].shape)
+        if "ko" in self.arrays: print("ko shape:", self.arrays["ko"].shape)
+        if "weight" in self.arrays: print("weight shape:", self.arrays["weight"].shape)
     
     
     def check_weights_function(self):
@@ -331,15 +335,15 @@ class Ebernet(Knocknet):
         """
         # check weights
         zeros_index = self.get_mask() == 0
-        fraction_is_zero = ar.sum(ar.index(self.arrays['weight'], zeros_index) == 0) / ar.sum(zeros_index)
+        fraction_is_zero = panda.sum(panda.index(self.arrays['weight'], zeros_index) == 0) / panda.sum(zeros_index)
         level = logging.ERROR if fraction_is_zero < 1 else logging.INFO
         io.log.log(level, "values that are zero when supposed to = {:.2f} %".format(fraction_is_zero.item() * 100))
     
 
     def define_network_function(self):
         # manage args
-        regularization = {"l1": norm.l1, "mm": norm.michaelis_menten}
-        reg = regularization[self.args.regularization]
+        regularizations = {"l1": ar.l1, "mm": ar.michaelis_menten}
+        reg = regularizations[self.args.regularization]
         if not self.args.batch_size: self.args.batch_size = self.get_n_knockouts()
 
         self.parse_n_tf_pk()
@@ -350,17 +354,21 @@ class Ebernet(Knocknet):
     
     
     def training_function(self):
+        assert self.arrays['gene'].shape == self.arrays['ko'].shape
+        assert self.arrays['weight'].shape[0] == self.arrays['gene'].shape[0], \
+            "weight: {}, gene: {}".format(self.arrays['weight'].shape, self.arrays['gene'].shape)
+        
         # manage args
         if not self.args.batch_size: self.args.batch_size = self.get_n_knockouts()
         # NOTE: x and ko are assumed to be column vectors of experiments aka. row vectors of genes, hence axis=1
         # run training
-        outputs = ne.train(self.train_func, [self.arrays['ko']], self.arrays['gene'].astype('float64', copy=False), 
-                           config.epoch, self.args.epochs, self.args.n_print_training, self.args.batch_size, axis=1)
+        outputs = thea.train(self.train_func, [self.arrays['ko']], self.arrays['gene'], 
+                           config.epoch, self.args.epochs, self.args.prints, self.args.batch_size, axis=1)
         # update current epoch for continued training
         config.epoch += self.args.epochs
         
         io.log.info("update the list of arrays with the trained weights values")
-        self.arrays["weight"] = ar.variable_to_array(self.W)
+        self.arrays["weight"] = thea.variable_to_array(self.W)
         self.arrays["B"] = B(self.W, I_TF(self.n_tf, self.n_pk), I_PK(self.n_tf, self.n_pk)).eval()
         
         
@@ -375,6 +383,10 @@ class Ebernet(Knocknet):
         Perform prediction given a defined and trained network
         :return: 
         """
+        assert self.arrays['gene'].shape == self.arrays['ko'].shape
+        assert self.arrays['weight'].shape[0] == self.arrays['gene'].shape[0], \
+            "weight: {}, gene: {}".format(self.arrays['weight'].shape, self.arrays['gene'].shape)
+
         self.arrays["gene_pred"] = self.predict_func(self.arrays['ko'], self.arrays['gene'])
     
     
@@ -402,6 +414,8 @@ class Ebernet(Knocknet):
             elif diff > 1e10:
                 io.log.info("Mean changes: " + str(np.asarray(diffs)))
                 io.log.warning("Diverges")
+                # we don't keep gene matrix that has diverged
+                del self.arrays["gene"]
                 return
         io.log.info("Mean changes: " + str(np.asarray(diffs)))
         io.log.warning("Reached max iterations")
@@ -483,7 +497,7 @@ class Ebernet(Knocknet):
         Count number of trainable parameters by summing over all nonzero values in all masks.
         :return: int
         """
-        return ar.sum(self.get_mask())
+        return panda.sum(self.get_mask())
 
 
 def I_TF(n_TF, n_PK):
@@ -561,6 +575,7 @@ def mask_PK(weight, mask):
 
 def B_k(W, I_TF, I_PK, U_k):
     """
+    For when we want to mask W and not just B
     Get B from W where a knockout is present
     :param W: shared variable 
     :param I_TF: 
@@ -578,12 +593,13 @@ def B(W, I_TF, I_PK, remove_diag=False):
     :param I_TF: 
     :param I_PK: 
     :return: W I_TF (2I - W I_PK)^-1
+    :return: W I_TF (2I - 1/2 W I_PK W)^-1
     """
-    I = ar.eye(W.shape[0], I_PK.shape[1])
-    _B = W.dot(I_TF).dot(ar.inv(2 * I - W.dot(I_PK)))
+    I = thea.eye(W.shape[0], I_PK.shape[1])
+    _B = W.dot(I_TF).dot(thea.inv(I - W.dot(I_PK)))
     # B cannot have values in the diagonal according to paper.
-    # consider implications on performance
-    if remove_diag: return ar.fill_diagonal(_B, 0)
+    # not sure if it should be removed or not. some indication it should
+    if remove_diag: return thea.fill_diagonal(_B, 0)
     return _B
 
 
@@ -597,6 +613,7 @@ def C(ko):
     # how all knockouts are represented as log fold change value
     # 1 -> -4, 0 -> 0
     return -4 * ko
+
 
 
 def U_k(ko_k):
@@ -636,7 +653,7 @@ def UBX(X, W, I_TF, I_PK, ko, mask_w=False):
     """
     if mask_w:
         Bs = [B_k(W, I_TF, I_PK, U_k(ko[:,k])) for k in range(13)]
-        return ar.super_dot(Bs, X)
+        return thea.super_dot(Bs, X)
     else:
         _BX = B(W, I_TF, I_PK).dot(X)
         return U(ko) * _BX
@@ -678,7 +695,7 @@ def X(BX, ko):
     return BX + C(ko)
 
 
-def loss(UE, weight=None, lasso=0.0, reg=norm.l1):
+def loss(UE, weight=None, lasso=0.0, reg=thea.l1):
     """
     Get loss with optional l-norm 1 included
     :param UE: variable error column vectors aka matrix
@@ -687,7 +704,7 @@ def loss(UE, weight=None, lasso=0.0, reg=norm.l1):
     :param reg: regularization function, default is l1-norm
     :return: list of losses, either [l2-norm, l2-norm] or [l2-norm + regularization, l2-norm]
     """
-    l2 = norm.l2(UE)
+    l2 = thea.l2(UE)
     if not lasso or not weight: return [l2, l2]
     return [l2 + lasso * reg(weight), l2]
 
@@ -697,7 +714,7 @@ def train_function(n_TF, n_PK, W, descent, lasso, reg, mask_w=False):
     # NOTE: x and ko are assumed to be column vectors of experiments aka. row vectors of genes, 
     # hence no transposing of x and ko
     # make sure diagonal is zero
-    _BX = UBX(x, ar.fill_diagonal(W, 0), I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, mask_w)
+    _BX = UBX(x, thea.fill_diagonal(W, 0), I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, mask_w)
     l = loss(UE(x, _BX, ko), W, lasso, reg)
     update = gd.updates[descent](cost=l[0], params=W)
     # allow_input_downcast=True to allow the ko ints to be changed to float32 in the model
