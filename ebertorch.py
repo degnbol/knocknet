@@ -24,7 +24,7 @@ class Ebertorch(Knocknet):
     def __init__(self):
         super().__init__()
         # W is the shared variable version of self.arrays['weight']
-        self.W, self.n_pk, self.n_tf, self.model, self.model_pred = [None for _ in range(5)]
+        self.W, self.n_pk, self.n_tf, self.model, self.model_pred, self.model_B = [None for _ in range(6)]
     
     
     # argparse
@@ -46,7 +46,7 @@ class Ebertorch(Knocknet):
         menus = {"read-arrays": self.get_read_arrays_parser(), "init": self.get_initialize_parser(), 
                  "check": self.get_check_parser(), "define-network": self.get_define_network_parser(),
                  "train": self.get_training_parser(), "predict": self.get_prediction_parser(),
-                 "synth": self.get_synthesize_parser()}
+                 "synth": self.get_synthesize_parser(), "B2W": self.get_B2W_parser()}
         return {**menus, **super().get_menu_functions()}
     
     
@@ -176,14 +176,25 @@ class Ebertorch(Knocknet):
         parser.add_argument("-its", "--iterations", type=int, default=10000, help="Upper limit for number of iterations to perform.")
 
         return parser
-    
+
+
+    def get_B2W_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+                                         description="Given a matrix B get the corresponding matrix W.")
+        parser.set_defaults(function=self.B2W_function)
+        argue2.gradient_descent(parser)
+        argue2.epoch(parser)
+        argue2.n_print_training(parser)
+
+        return parser
+
     
     def get_parser(self):
         """
         Get all the needed arguments to run both reading, training and writing functionality in one go.
         :return: 
         """
-        subparsers = [self.get_read_arrays_parser(), self.get_training_parser()]
+        subparsers = [self.get_read_arrays_parser(), self.get_define_network_parser(), self.get_training_parser()]
         parser = argparse.ArgumentParser(add_help=False, parents=subparsers, conflict_handler='resolve',
                                          description="Ebernet. Read arrays, initialize, check weights, print info, define network, "
                                                      "train, predict, create node and edge tables, and write them to file.")
@@ -201,6 +212,8 @@ class Ebertorch(Knocknet):
         print("read matrices")
         self.read_arrays_function()
         self.initialize_function()
+        print("define network")
+        self.define_network_function()
         self.check_weights_function()
         self.info_function()
         print("run training")
@@ -323,6 +336,7 @@ class Ebertorch(Knocknet):
         self.set_W()
         self.model = model(self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag)
         self.model_pred = model_pred(self.n_tf, self.n_pk, self.W, self.args.remove_B_diag)
+        self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag)
         
 
     def training_function(self):
@@ -335,17 +349,14 @@ class Ebertorch(Knocknet):
         inputs = self.arrays['ko'], self.arrays['gene']
         optimizer = torch.parse_optim(self.args.gradient_descent)([self.W])
         outputs = torch.train_batch(self.model, inputs, optimizer, self.args.epochs, self.args.batch_size, self.args.prints, config.epoch)
-        
-        # update current epoch for continued training
-        config.epoch += self.args.epochs
-        
-        io.log.info("update the list of arrays with the trained weights values")
         self.arrays["weight"] = torch.toarray(self.W)
         # I don't want the remove diag arg here because it will be another input arg for the function. 
         # If you don't want diag, just imagine it is not there when viewing the B
         _B = B(self.W, I_TF(self.n_tf, self.n_pk), I_PK(self.n_tf, self.n_pk))
         self.arrays["B"] = torch.toarray(_B)
         
+        # update current epoch for continued training
+        config.epoch += self.args.epochs        
         
         if "training" in self.arrays:
             self.arrays["training"] = pd.concat((self.arrays["training"], outputs))
@@ -391,8 +402,24 @@ class Ebertorch(Knocknet):
                 return
         io.log.info("Mean changes: " + str(np.asarray(diffs)))
         io.log.warning("Reached max iterations")
+
     
-    
+    def B2W_function(self):
+        # manage args
+        assert self.arrays['B'].shape == self.arrays['weight'].shape
+        
+        optimizer = torch.parse_optim(self.args.gradient_descent)([self.W])
+        outputs = torch.train(self.model_B, [], optimizer, self.args.epochs, self.args.prints, config.epoch)
+        self.arrays["weight"] = torch.toarray(self.W)
+        
+        # update current epoch for continued training
+        config.epoch += self.args.epochs
+        
+        if "training_B2W" in self.arrays:
+            self.arrays["training_B2W"] = pd.concat((self.arrays["training_B2W"], outputs))
+        else:
+            self.arrays["training_B2W"] = outputs
+
     # methods
     
     
@@ -452,7 +479,10 @@ class Ebertorch(Knocknet):
         :return: int 
         """
         try: return self.arrays['gene'].shape[0]
-        except KeyError: return self.arrays['ko'].shape[0]
+        except KeyError:
+            try: return self.arrays['ko'].shape[0]
+            except KeyError:
+                return self.arrays['B'].shape[0]
     
     
     def get_n_knockouts(self):
@@ -479,9 +509,7 @@ def I_TF(n_TF, n_PK):
     :param n_PK: Number of PK
     :return: array with ones in diagonal for each TF and zeros for each PK
     """
-    out = np.eye(n_TF + n_PK, dtype='float32')
-    out[n_TF:, n_TF:] = 0
-    return out
+    return np.diag([1] * n_TF + [0] * n_PK)
     
 
 def I_PK(n_TF, n_PK):
@@ -491,9 +519,7 @@ def I_PK(n_TF, n_PK):
     :param n_PK: Number of PK
     :return: array with ones in diagonal for each PK and zeros for each TF
     """
-    out = np.eye(n_TF + n_PK, dtype='float32')
-    out[:n_TF, :n_TF] = 0
-    return out
+    return np.diag([0] * n_TF + [1] * n_PK)
 
 
 def weight(n):
@@ -589,7 +615,6 @@ def C(ko):
     return -4 * ko
 
 
-
 def U_k(ko_k):
     return tc.diag(1 - ko_k)
 
@@ -664,16 +689,16 @@ def X(BX, ko):
     return BX + C(ko)
 
 
-def loss(UE, weight=None, lasso=0.0, reg=ar.l1):
+def loss(diff_tensor, weight=None, lasso=0.0, reg=ar.l1):
     """
     Get loss with optional l-norm 1 included
-    :param UE: variable error column vectors aka matrix
-    :param weight: variable matrix describing weights which can be used for regularization
+    :param diff_tensor: error column vectors aka matrix. prediction minus target.
+    :param weight: matrix describing weights which can be used for regularization
     :param lasso: coefficient (often called lambda) used on regularization
     :param reg: regularization function, default is l1-norm
     :return: list of losses, either [l2-norm, l2-norm] or [l2-norm + regularization, l2-norm]
     """
-    l2 = ar.l2(UE)
+    l2 = ar.l2(diff_tensor)
     if not lasso or weight is None: return [l2, l2]
     return [l2 + lasso * reg(weight), l2]
 
@@ -684,7 +709,8 @@ def model(n_TF, n_PK, W, lasso, reg, remove_diag=False):
         # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
         ko, x = torch.tensor(ko), torch.tensor(x)
         # make sure diagonal is zero
-        _BX = UBX(x, torch.fill_diagonal(W, 0), I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag)
+        _W = torch.fill_diagonal(W, 0)
+        _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag)
         return loss(UE(x, _BX, ko), W, lasso, reg)
     
     return _model
@@ -692,12 +718,36 @@ def model(n_TF, n_PK, W, lasso, reg, remove_diag=False):
 
 def model_pred(n_TF, n_PK, W, remove_diag=False):
     
-    def _model_pred(ko, x):
+    def _model(ko, x):
         ko, x = torch.tensor(ko), torch.tensor(x)
         _BX = UBX(x, W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag)
         return X(_BX, ko)
     
-    return _model_pred
+    return _model
+
+
+def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False):
+    """
+    B -> W
+    Given B we can get a model that describes the error to minimize in order to get W.
+    :param true_B: a B matrix 
+    :param n_TF: number of TFs
+    :param n_PK: number of PKs
+    :param W: torch trainable tensor
+    :param lasso: coef for reg
+    :param reg: 
+    :param remove_diag: 
+    :return: 
+    """
+    true_B = torch.tensor(true_B)
+    
+    def _model():
+        # make sure diagonal is zero
+        _W = torch.fill_diagonal(W, 0)
+        _B = B(_W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), remove_diag)
+        return loss(_B - true_B, W, lasso, reg)
+    
+    return _model
 
 
 if __name__ == '__main__':
