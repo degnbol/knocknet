@@ -34,7 +34,7 @@ class RegulatoryModule:
         self.binds_as_complex = binds_as_complex
         self.activators = activators
         self.deactivators = deactivators
-        self.inputs = activators + deactivators
+        self.inputs = list(activators) + list(deactivators)
         self.k = k
         self.n = n
     
@@ -133,10 +133,10 @@ class Gene:
             alpha0 = 1
         # only activators
         elif len(delta_neg) == 0:
-            alpha0 = Gene._random_low_basal_rate()
+            alpha0 = Gene._random_low_basal_rate().item()
         # there are activators and repressors
         else:
-            alpha0 = Gene._random_medium_basal_rate()
+            alpha0 = Gene._random_medium_basal_rate().item()
 
         # make sure that the activation goes at least up to 1 in the maximally activated state 
         # if there is at least one activator
@@ -158,7 +158,8 @@ class Gene:
         # State s is interpreted as a binary number, bit k indicates whether module k is active (True) or inactive (False) in this state. 
         # State 0 (alpha0) has already been set
         module_index = (ar.binary(i, len(modules)) for i in range(2 ** len(modules)))
-        alpha = [alpha0 + sum(delta_activation[idx]) for idx in module_index]
+        
+        alpha = np.asarray([alpha0 + np.sum(delta_activation[idx]) for idx in module_index])
         return np.clip(alpha, 0, 1)
 
     @staticmethod
@@ -221,7 +222,7 @@ class Network:
         """
         genes = []
         for row in adjacency_matrix:
-            nodes = np.nonzero(row != 0)
+            nodes = np.nonzero(row != 0)[0]
             modules = Gene.random_modules(nodes, row[nodes])
             genes.append(Gene(modules, Gene.random_alpha(modules)))
         return genes
@@ -234,6 +235,17 @@ class Network:
     def random_decay_rate(size):
         return np.log(2) / Network.random_half_life(size)
 
+    @staticmethod
+    def random_x(size):
+        pass
+
+    @staticmethod
+    def random_y(size):
+        pass
+
+    @staticmethod
+    def random_phi(size):
+        pass
     
     def __init__(self, genes, c, W):
         """
@@ -305,17 +317,18 @@ class Network:
         :param y: 1D array the overall amount of protein y = (phi + phi_tilde)
         :return: 1D array d phi / dt
         """
-        return self.g(phi[self.n_tf:], y[self.n_tf:]) - self.phosphorylation_degradation * phi
+        return self._g(phi, y) - self.phosphorylation_degradation * phi
 
-    def g(self, phi_pk, y_pk):
+    def _g(self, phi, y):
         """
         The function describing how phi is affected by other phis (phosphorylated proteins) and y (all proteins in general).
         It is sort of a counterpart to the f function.
-        :param phi_pk: 1D array of all phosphorylated kinases/phosphatases
-        :param y_pk: 1D array of all kinases/phosphatases
+        :param phi: 1D array of all phosphorylated kinases/phosphatases
+        :param y: 1D array of all kinases/phosphatases
         :return: 
         """
-        return (self.W @ phi_pk) * (1 - phi_pk / y_pk)
+        # assuming phi is sorted with TF first and PK after
+        return (self.W @ phi[self.n_tf:]) * (1 - phi / y)
     
 
 
@@ -329,5 +342,15 @@ pk_adj[np.random.choice([False, True], p=[0.3, 0.7], size=(n_gene, n_pk))] = 0
 
 net = Network(Network.random_genes(tf_adj), Network.random_c(n_tf), pk_adj)
 net.set_random_rates(n_tf + n_pk)
+
+
+
+net.phi = np.random.rand(n_gene)
+net.y = net.phi + np.random.rand(n_gene)
+net.x = np.random.rand(n_gene)
+
+dxdt = net.dxdt(net.a(net.phi[:n_tf], net.y[:n_tf]), net.x)
+dydt = net.dydt(net.x, net.y)
+dphidt = net.dphidt(net.phi, net.y)
 
 
