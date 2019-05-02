@@ -156,12 +156,12 @@ estimate.L2<-function(eqs, lambda=0.01) {
     }
 } 
 
-gene2T<-function(gene) {
+gene2T<-function(gene, ko) {
     # create T matrix of all total causal effects for a table of gene expression measurements
-    # assuming the diagonal is the knockout, and that there is only a single knockout per experiment
     n = nrow(gene)
-    ntotals = array(0, c(n, n))
-    for (i in 1:n) {
+    m = ncol(gene)
+    ntotals = array(0, c(n, m))
+    for (i in 1:m) {
         for (j in 1:n) {
             ntotals[j,i] = gene[j,i] / gene[i,i]
         }
@@ -169,25 +169,25 @@ gene2T<-function(gene) {
     ntotals
 }
 
-T2B<-function(ntotals) {
+T2B<-function(ntotals, lambda=0.01) {
     n = nrow(ntotals)
     B<-array(0,c(n,n))
-    #have to process here only arcs to one node at a time
-    for ( node in 1:n ) {
-        #Creating the equation structure here.
-        #This is very easy since all observed quantaties are totals.
-        eqs<-list(n=n,P=NA)
-        eqs$K<-array(0, c( (n-1),(n-1) ) )
-        eqs$k<-rep(0,n-1)
+    # have to process here only arcs to one node at a time
+    for (node in 1:n) {
+        # Creating the equation structure here.
+        # This is very easy since all observed quantaties are totals.
+        # every row in K is a column of "T" without the diagonal, so "T" without diag transposed
+        K<-array(0, c((n-1), (n-1)))
+        # k becomes a row of "T" without the diagonal since it is the knockout
+        k<-rep(0, n-1)
         index<-1  # is used instead of i because we remove node from list
-        for ( i in (1:n)[-node] ) { #xi intervened, quite simple equations!
-            eqs$k[index]<-ntotals[node,i]
-            eqs$K[index,]<-ntotals[-node,i]
+        for (i in (1:n)[-node]) { # xi intervened, quite simple equations!
+            k[index]<-ntotals[node,i]
+            K[index,]<-ntotals[-node,i]
             index<-index+1
         }
-        
         ### Solving the system
-        B[node,-node]<-estimate.L1(eqs, lambda=0.0001)
+        B[node,-node]<-estimate.L1(list(n=n, P=NA, K=K, k=k), lambda=lambda)
     }
     B
 }
@@ -195,16 +195,19 @@ T2B<-function(ntotals) {
 
 # arguments
 args = commandArgs(trailingOnly=TRUE)
-if (length(args)!=2) {
-    stop("Supply two arguments: gene infile, B outfile.", call.=FALSE)
+if (length(args)!=3) {
+    stop("Supply three arguments: gene infile, ko infile, B outfile.", call.=FALSE)
 }
-infname = args[1]
-outfname = args[2]
+gene.fname = args[1]
+ko.fname = args[2]
+outfname = args[3]
 
-cat("Reading", infname, "\n")
-gene = read.table(infname)
-ntotals = gene2T(gene)
-B = T2B(ntotals)
+cat("Reading", gene.fname, "\n")
+gene = read.table(gene.fname)
+cat("Reading", ko.fname, "\n")
+ko = read.table(ko.fname)
+ntotals = gene2T(gene, ko)
+B = T2B(ntotals, lambda=0.0001)
 cat("Writing to", outfname, "\n")
 write.table(B, outfname, sep=" ", row.names=F, col.names=F)
 

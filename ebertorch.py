@@ -267,6 +267,8 @@ class Ebertorch(Knocknet):
         Make sure arrays are set up correctly to use in the network.
         Unless quiet this will also print a few messages.
         """
+        print("setting starting epoch to 0")
+        config.epoch = 0
         self.initialize_weight()
         self.arrays['weight'] = self.mask(self.arrays['weight'])
         # not so necessary but let's add it for good measure
@@ -336,7 +338,8 @@ class Ebertorch(Knocknet):
         self.set_W()
         self.model = model(self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag)
         self.model_pred = model_pred(self.n_tf, self.n_pk, self.W, self.args.remove_B_diag)
-        self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag)
+        if "B" in self.arrays:
+            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag)
         
 
     def training_function(self):
@@ -383,7 +386,8 @@ class Ebertorch(Knocknet):
         :return: 
         """
 
-        self.arrays["gene"] = np.zeros(self.arrays['ko'].shape, dtype='float32')
+        # synthesize knockouts as gaussian with mean=-4, std=1
+        self.arrays["gene"] = self.arrays['ko'] * np.random.normal(-4, size=self.arrays['ko'].shape)
         diffs = []
         for i in range(self.args.iterations):
             last = self.arrays["gene"]
@@ -603,16 +607,9 @@ def B(W, I_TF, I_PK, remove_diag=False):
     return _B
 
 
-def c_k(ko_k):
-    # how a knockout is represented as log fold change value
-    # 1 -> -1, 0 -> 0
-    return (4 + np.random.randn(len(ko_k))) * ko_k
-
-
-def C(ko):
-    # how all knockouts are represented as log fold change value
-    # 1 -> -4, 0 -> 0
-    return -4 * ko
+def C(ko, X):
+    # X is gene measurements, ko masks for the knockouts
+    return X * ko
 
 
 def U_k(ko_k):
@@ -660,7 +657,7 @@ def UE(X, BX, ko):
     :param ko: ko_k column vectors aka ko matrix 
     :return: e_k error vectors aka E matrix
     """
-    return X - C(ko) - BX
+    return X - C(ko, X) - BX
 
 
 def x_k(x_k, B, c_k, U_k, e=None):
@@ -679,14 +676,14 @@ def x_k(x_k, B, c_k, U_k, e=None):
     return out + U_k @ e
 
 
-def X(BX, ko):
+def X(BX, ko, X):
     """
     Get a prediction/next time step of gene expression x using gene expression x.
     :param BX: 
     :param ko: 
     :return: 
     """
-    return BX + C(ko)
+    return BX + C(ko, X)
 
 
 def loss(diff_tensor, weight=None, lasso=0.0, reg=ar.l1):
@@ -721,7 +718,7 @@ def model_pred(n_TF, n_PK, W, remove_diag=False):
     def _model(ko, x):
         ko, x = torch.tensor(ko), torch.tensor(x)
         _BX = UBX(x, W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag)
-        return X(_BX, ko)
+        return X(_BX, ko, x)
     
     return _model
 
@@ -748,6 +745,7 @@ def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False):
         return loss(_B - true_B, W, lasso, reg)
     
     return _model
+
 
 
 if __name__ == '__main__':

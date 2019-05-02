@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import re
 import argparse
 import numpy as np
 from utilities import design as de
@@ -49,10 +50,8 @@ class Knocknet:
         The keys are used as the identifier when starting a subcommand for the parser
         :return: the subparser group for chaining
         """
-        for name, parser in parsers.items():
-            addto.add_parser(name, parents=[parser], description=parser.description)
-            self.function_names.append(name)
-        return addto
+        self.function_names.extend(parsers.keys())
+        return argue.add_subparsers(addto, parsers)
 
 
     def get_function_parser(self, add_help=True):
@@ -68,10 +67,7 @@ class Knocknet:
                         "The overall goal is to create a network mimicking regulatory pathways using knockout net. "
                         "Other selftypes can also be used as priors. ")
         
-        subparsers = parser.add_subparsers(title="function", description="The function to perform",
-                                           help="Write a function followed by -h/--help to get help for it")
-        
-        self.add_subparsers(subparsers, self.get_commandline_functions())
+        subparsers = self.add_subparsers(parser, self.get_commandline_functions())
         
         return parser, subparsers
     
@@ -90,7 +86,7 @@ class Knocknet:
                 "read": self.get_read_parser(), "write": self.get_write_parser(), "array": self.get_array_parser(), 
                 "info": self.get_info_parser(), "plot": self.get_plot_parser(), "imshow": self.get_imshow_parser(), 
                 "edge": self.get_edge_parser(), "node": self.get_node_parser(), "pcor": self.get_partial_correlation_parser(),
-                "eye": self.get_eye_parser(), "random": self.get_random_parser(), "rename": self.get_rename_parser()}
+                "eye": self.get_eye_parser(), "random": self.get_random_parser(), "rename": self.get_rename_parser(),}
 
 
     def get_menu_parser(self):
@@ -146,6 +142,8 @@ class Knocknet:
         parser.add_argument("command", nargs="+",
                             help="The python command to run.")
         parser.set_defaults(function=self.python_function)
+        parser.add_argument("-e", "--easy", action="store_true", 
+                            help="Add easiness to writing your expression, e.g. all words are assumed to be array names.")
         return parser
 
 
@@ -294,6 +292,7 @@ class Knocknet:
 
         return parser
     
+    
     def get_random_parser(self):
         parser = argparse.ArgumentParser(add_help=False,
                                          description="Create a random matrix. Gaussian by default.")
@@ -307,6 +306,7 @@ class Knocknet:
         sparsity_parser.add_argument("-edge", "--max-edges", type=int, 
                                      help="Number of nonzero entries in each column will be between 1 and this argument.")
         parser.add_argument("-unif", "--uniform", nargs="*", type=int, help="Use uniform distribution with given lower and upper limit.")
+        parser.add_argument("-std", "--std", default=1., type=float, help="Standard deviation for the noise to add.")
 
         return parser
 
@@ -366,7 +366,29 @@ class Knocknet:
     def python_function(self):
         """Run a python command. """
         # collect the command to one, it might be split in pieces
-        try: exec(" ".join(self.args.command))
+        command = " ".join(self.args.command)
+        local = locals()
+        
+        if self.args.easy:
+            # make sure commands are ready for a dataframe or array
+            for f in ["sum", "mean", "std", "min", "max", "median"]:
+                # if not preceded by a dot
+                command = re.sub(r"(?!\\.)" + f, r"panda." + f, command)
+            # add all arrays to local memory
+            local = {**local, **self.arrays}
+            
+            # if not assignment takes place and we only have 1 command we print
+            if "=" not in command:
+                if "\n" not in command and ";" not in command:
+                    command = "print(" + command + ")"
+            else:
+                # put a left hand side variable name into self.arrays[...] and keep same whitespace as used originally.
+                command = re.sub(r"(\w+)(\s*)=", r"self.arrays['\1']\2=", command)
+                
+            
+            io.log.debug("Running command: " + command)
+        
+        try: exec(command, globals(), local)
         except Exception as exception: print("There was an error:", exception)
 
 
@@ -611,7 +633,7 @@ class Knocknet:
         self.parse_shape()
         shape = self.args.shape
         if len(shape) == 1: shape *= 2
-        if self.args.uniform is None: arr = ar.random_trunc(*shape)
+        if self.args.uniform is None: arr = ar.normal_trunc(size=shape, std=self.args.std)
         else:
             if not self.args.uniform: self.args.uniform = [0, 1]
             arr = np.random.uniform(*self.args.uniform, size=shape)
