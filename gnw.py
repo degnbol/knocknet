@@ -2,6 +2,7 @@
 # coding=utf-8
 import random
 import numpy as np
+import scipy.integrate as spi
 from degnlib.degnutil import array_util as ar
 
 
@@ -234,18 +235,7 @@ class Network:
     @staticmethod
     def random_decay_rate(size):
         return np.log(2) / Network.random_half_life(size)
-
-    @staticmethod
-    def random_x(size):
-        pass
-
-    @staticmethod
-    def random_y(size):
-        pass
-
-    @staticmethod
-    def random_phi(size):
-        pass
+    
     
     def __init__(self, genes, c, W):
         """
@@ -259,15 +249,15 @@ class Network:
         self.genes = genes
         self.c = c
         self.W = W
-        self.n_genes = len(genes)
+        self.n_gene = len(genes)
         self.n_tf = len(c)
-        self.n_pk = self.n_genes - self.n_tf
-        assert W.shape == (self.n_genes, self.n_pk)
+        self.n_pk = self.n_gene - self.n_tf
+        assert W.shape == (self.n_gene, self.n_pk)
         self.max_transcription, self.max_translation, self.mRNA_degradation, self.protein_degradation, \
         self.phosphorylation_degradation = [None for _ in range(5)]
     
     
-    def set_random_rates(self, size):
+    def set_random_rates(self):
         """
         Set random half-lives for this gene's products. In the non-dimensionalized
         model, max_ = delta_ and maxTranslation_ = deltaProtein_. We have exponential
@@ -276,10 +266,55 @@ class Network:
         delta = ln(2) / (t_1/2)
         :param size: number of genes/proteins
         """
-        self.max_transcription = self.mRNA_degradation = self.random_decay_rate(size)
-        self.max_translation = self.protein_degradation = self.random_decay_rate(size)
-        self.phosphorylation_degradation = self.random_decay_rate(size)
+        self.max_transcription = self.mRNA_degradation = self.random_decay_rate(self.n_gene)
+        self.max_translation = self.protein_degradation = self.random_decay_rate(self.n_gene)
+        self.phosphorylation_degradation = self.random_decay_rate(self.n_gene)
+
+
     
+    def initial_phi(self):
+        """
+        Get the initial values for phi, the phosphorylated part of y.
+        Phi is needed for setting initial x and x is needed for setting inital y.
+        :return: 
+        """
+        return np.random.rand(self.n_gene)
+    
+
+    def initial_x(self, phi_tf):
+        """
+        Get initial values for mRNA.
+        It is estimated as the concentration of the mRNA without regulation.
+        0 = dx/dt = m*f(a) -delta*x_i  =>  x_i = m*f(a) / delta
+        where y=0
+        :param phi_tf: 1D array with the levels of phosphorylated TF at initial conditions.
+        :return: x at initial condition
+        """
+        y_tf = np.zeros(self.n_tf)
+        return self.max_transcription * self._f(self.a(phi_tf, y_tf)) / self.mRNA_degradation
+    
+    
+    def inital_y(self, x):
+        """
+        Get initial values for protein.
+        It is estimated as the concentration of the proteins without regulation.
+        0 = mTranslation*x_i - deltaProt*y_i  =>  y_i = mTranslation*x_i / deltaProt
+        :param x: x at initial conditions
+        :return: y at initial condition
+        """
+        return self.max_translation * x / self.protein_degradation
+
+
+    def initial_xyphi(self):
+        """
+        Get initial values for x, y, phi as a single vector with length 3 * n_gene
+        :return: 1D array
+        """
+        phi = self.initial_phi()
+        x = self.initial_x(phi[:self.n_tf])
+        y = self.inital_y(x)
+        return np.concatenate((x, y, phi))
+        
 
     def a(self, phi_tf, y_tf):
         """
@@ -291,6 +326,9 @@ class Network:
         # from a = c phi + (1 - c) phi_tilde, phi + phi_tilde = y
         return (2 * self.c + 1) * phi_tf + (1 - self.c) * y_tf
 
+    def _f(self, a):
+        return np.asarray([gene.f(a) for gene in self.genes])
+
     def dxdt(self, a, x):
         """
         Return the differential x wrt. t to get a small change in x.
@@ -298,8 +336,7 @@ class Network:
         :param x: all mRNA levels
         :return: 1D array dx/dt
         """
-        f = np.asarray([gene.f(a) for gene in self.genes])
-        return self.max_transcription * f - self.mRNA_degradation * x
+        return self.max_transcription * self._f(a) - self.mRNA_degradation * x
 
     def dydt(self, x, y):
         """
@@ -330,6 +367,27 @@ class Network:
         # assuming phi is sorted with TF first and PK after
         return (self.W @ phi[self.n_tf:]) * (1 - phi / y)
     
+    def dxyphidt(self, xyphi, _):
+        """
+        Return all derivatives as a single vector given all variables as a single vector.
+        :param xyphi: x, y, phi as single vector
+        :param _: ignored parameter that ODE solvers uses for time if the derivatives were functions of time.
+        :return: dx/dt, dy/dt, d phi/dt as single vector
+        """
+        x, y, phi = xyphi[:self.n_gene], xyphi[self.n_gene:2*self.n_gene], xyphi[2*self.n_gene:]
+        return np.concatenate((self.dxdt(self.a(phi[:self.n_tf], y[:self.n_tf]), x), self.dydt(x, y), self.dphidt(phi, y)))
+    
+    
+    def xyphi(self, t, initial_xyphi=None):
+        """
+        Get x, y, phi as single vector at time(s) t found using scipy.integrate.odeint.
+        :param t: number or iterable of numbers for the time points
+        :param initial_xyphi: optional initial conditions to set for x, y, phi.
+        If not given they will be set automatically which will have random variation each time.
+        :return: x, y, phi as single vector
+        """
+        if initial_xyphi is None: initial_xyphi = self.initial_xyphi()
+        return spi.odeint(self.dxyphidt, initial_xyphi, t)
 
 
 
@@ -341,16 +399,7 @@ pk_adj = np.random.rand(n_gene, n_pk)
 pk_adj[np.random.choice([False, True], p=[0.3, 0.7], size=(n_gene, n_pk))] = 0
 
 net = Network(Network.random_genes(tf_adj), Network.random_c(n_tf), pk_adj)
-net.set_random_rates(n_tf + n_pk)
-
-
-
-net.phi = np.random.rand(n_gene)
-net.y = net.phi + np.random.rand(n_gene)
-net.x = np.random.rand(n_gene)
-
-dxdt = net.dxdt(net.a(net.phi[:n_tf], net.y[:n_tf]), net.x)
-dydt = net.dydt(net.x, net.y)
-dphidt = net.dphidt(net.phi, net.y)
-
+net.set_random_rates()
+xyphi = net.initial_xyphi()
+print(net.xyphi([0, 30000], xyphi))
 
