@@ -38,14 +38,29 @@ class RegulatoryModule:
         self.inputs = list(activators) + list(deactivators)
         self.k = k
         self.n = n
+        # the regulatory module is by default an enhancer 
+        # meaning its activators are activators of the gene, and deactivators the opposite.
+        # it can be changed to inhibitor in order to reverse its inputs effect.
+        # this is only used in order to accomplish more overall activation
+        self.is_inhibitor = False
+    
     
     def mean_activation(self, a):
         """
-        Return mean activation by this regulatory module given its inputs alpha.
-        :param a: 1D array of concentrations of all active proteins
-        :return: mean regulator activation of its target gene
+        Return mean activation by this regulatory module given its inputs that are in "a".
+        :param a: 1D array of concentrations of all active TF proteins
+        :return: float mean regulator activation of its target gene
         """
-        chi = (a[self.inputs] / self.k) ** self.n
+        return self._mean_activation(a[self.inputs])
+    
+    
+    def _mean_activation(self, a_inputs):
+        """
+        Return mean activation by this regulatory module given its inputs.
+        :param a_inputs: 1D array of concentrations of inputs
+        :return: float mean regulator activation of its target gene
+        """
+        chi = (a_inputs / self.k) ** self.n
         prod_active = np.prod(chi[:len(self.activators)])
         if self.binds_as_complex:
             # if it is a complex, there are three states of the module,
@@ -61,14 +76,27 @@ class RegulatoryModule:
         return prod_active / denominator
 
     
-    def is_enhancer(self):
+    def inhibition(self):
         """
-        This function returns random values if the regulator module is not clearly one or the other.
-        :return: bool
+        In order to create more overall activation, we can reverse the effect of activators and repressors of this module.
+        :return: if this module should be an inhibitor
         """
         n_activators, n_deactivators = len(self.activators), len(self.deactivators)
         if n_activators == n_deactivators: return random.choice([False, True])
         return n_activators > n_deactivators
+    
+    
+    def edges(self):
+        """
+        Get the edge strength for each TF input.
+        :return: 1D array
+        """
+        n = len(self.inputs)
+        # isolated activation of each input one at a time to see their isolated effect
+        a_inputs = (ar.invwhere(i, n, dtype=float) for i in range(n))
+        out = [self._mean_activation(ain) for ain in a_inputs]
+        return np.asarray(out)
+        
     
 
 
@@ -120,7 +148,7 @@ class Gene:
         delta_activation = Gene._random_delta_activation(n_modules)
         # they favor overall activation in gnw so we do the same
         for i, module in enumerate(modules):
-            if not module.is_enhancer(): delta_activation[i] *= -1
+            if module.is_inhibitor: delta_activation[i] *= -1
 
         # Compute the max positive and negative difference in gene activation, 
         # i.e., when all enhancers / repressors are active
@@ -187,6 +215,10 @@ class Gene:
 
 
     def f(self, a):
+        """
+        :param a: 1D array of active part of all TF proteins
+        :return: 
+        """
         # get mean activation of each regulatory module
         mean_activation = np.asarray([module.mean_activation(a) for module in self.modules])
     
@@ -194,10 +226,23 @@ class Gene:
         module_index = (ar.binary(i, len(self.modules)) for i in range(2 ** len(self.modules)))
         p = [mean_activation[idx].prod() * (1 - mean_activation[~idx]).prod() for idx in module_index]
         return sum(self.alpha * np.asarray(p))
+
+
+    def edges(self, size):
+        """
+        Get the edge strength for each TF input.
+        :param size: size of the output vector, e.g. number of TFs or number of all proteins
+        :return: 1D array with edge values inserted at appropriate indexes and zeros for the rest.
+        """
+        out = np.zeros(size)
+        for module in self.modules:
+            out[module.inputs] = module.edges()
+        # TODO
     
 
-
 class Network:
+    
+    epsilon = 1e-10
 
 
     @staticmethod
@@ -237,6 +282,22 @@ class Network:
         return np.log(2) / Network.random_half_life(size)
     
     
+    @staticmethod
+    def inhibition(genes):
+        """
+        Set inhibition of all regulatory modules of all genes 
+        depending on the modules' number of activating and repressing inputs.
+        This changes the sign of certain edges in the graph with TF as source.
+        The concern about overall activation can be applied to PKs more directly 
+        by setting more positive than negative PK->protein edges.
+        :param genes: list of gene instances
+        :return: 
+        """
+        for gene in genes:
+            for module in gene.modules:
+                module.is_inhibitor = module.inhibition()
+    
+    
     def __init__(self, genes, c, W):
         """
         Create a new gene network for simulation of transcription, translation and phosphorylation (or other activation).
@@ -264,7 +325,6 @@ class Network:
         decay, the half-life and the decay rate are thus related by:
         t_1/2 = ln(2) / delta
         delta = ln(2) / (t_1/2)
-        :param size: number of genes/proteins
         """
         self.max_transcription = self.mRNA_degradation = self.random_decay_rate(self.n_gene)
         self.max_translation = self.protein_degradation = self.random_decay_rate(self.n_gene)
@@ -374,6 +434,7 @@ class Network:
         :param _: ignored parameter that ODE solvers uses for time if the derivatives were functions of time.
         :return: dx/dt, dy/dt, d phi/dt as single vector
         """
+        xyphi[xyphi < self.epsilon] = self.epsilon
         x, y, phi = xyphi[:self.n_gene], xyphi[self.n_gene:2*self.n_gene], xyphi[2*self.n_gene:]
         return np.concatenate((self.dxdt(self.a(phi[:self.n_tf], y[:self.n_tf]), x), self.dydt(x, y), self.dphidt(phi, y)))
     
@@ -384,22 +445,80 @@ class Network:
         :param t: number or iterable of numbers for the time points
         :param initial_xyphi: optional initial conditions to set for x, y, phi.
         If not given they will be set automatically which will have random variation each time.
+        with True indicating a gene is transcribed and False otherwise.
         :return: x, y, phi as single vector
         """
         if initial_xyphi is None: initial_xyphi = self.initial_xyphi()
-        return spi.odeint(self.dxyphidt, initial_xyphi, t)
+        out = spi.odeint(self.dxyphidt, initial_xyphi, t)
+        assert np.all(out >= 0), "Not all x, y, or phi values are positive"
+        return out
 
-
+    
+    def xyphi_masked(self, t, transcription_mask, initial_xyphi=None):
+        """
+        Get x, y, phi as single vector at time(s) t found using scipy.integrate.odeint.
+        :param t: number or iterable of numbers for the time points.
+        :param transcription_mask: 2D array where each ROW is a mask for transcription.
+        1s means the gene is transcribed as normal and 0s means they are turned off from transcription.
+        :param initial_xyphi: optional initial conditions to set for x, y, phi.
+        If not given they will be set automatically which will have random variation each time.
+        with True indicating a gene is transcribed and False otherwise.
+        :return: 3D array with first axis mask, second axis time, and third axis node index 
+        for vectors of x, y, phi in that order.
+        """
+        if initial_xyphi is None: initial_xyphi = self.initial_xyphi()
+        wildtype_transcription = self.max_transcription
+        xyphi = []
+        for mask_row in transcription_mask:
+            self.max_transcription = wildtype_transcription.copy()
+            self.max_transcription[~mask_row] = 0
+            xyphi.append(self.xyphi(t, initial_xyphi))
+        return np.asarray(xyphi)
+    
+    
+    @ staticmethod
+    def x_y_phi(xyphi):
+        """
+        Given an array containing x, y, phi concatenated along the last axis 
+        split it to get arrays with x, y, phi separately
+        :param xyphi: array with x, y, phi along the last axis, assumed to be in equal amounts.
+        :return: tuple of 3 arrays of same shape except the last dimension that will be a third of before.
+        """
+        n = xyphi.shape[-1] // 3
+        return xyphi[..., :n], xyphi[..., n:2*n], xyphi[..., 2*n:]
+    
+    
 
 n_tf, n_pk = 7, 3
 n_gene = n_tf + n_pk
 
-tf_adj = np.random.choice([-1, 0, 1], p=[0.1, 0.8, 0.1], size=(n_gene, n_tf))
-pk_adj = np.random.rand(n_gene, n_pk)
-pk_adj[np.random.choice([False, True], p=[0.3, 0.7], size=(n_gene, n_pk))] = 0
+# tf_adj = np.random.choice([-1, 0, 1], p=[0.1, 0.8, 0.1], size=(n_gene, n_tf))
+# pk_adj = np.random.rand(n_gene, n_pk)
+# pk_adj[np.random.choice([False, True], p=[0.3, 0.7], size=(n_gene, n_pk))] = 0
+# adj = np.concatenate((tf_adj, pk_adj), axis=1)
+tf_adj = np.zeros((n_gene, n_tf))
+tf_adj[4, 3] = 1
+pk_adj = np.zeros((n_gene, n_pk))
 
-net = Network(Network.random_genes(tf_adj), Network.random_c(n_tf), pk_adj)
-net.set_random_rates()
-xyphi = net.initial_xyphi()
-print(net.xyphi([0, 30000], xyphi))
+
+knockout = np.eye(n_gene, dtype=bool)
+t = [0, 100]
+ko_3_obs_4 = []
+for i in range(100):
+    net = Network(Network.random_genes(tf_adj), Network.random_c(n_tf), pk_adj)
+    net.set_random_rates()
+    Network.inhibition(net.genes)
+    xyphi_initial = net.initial_xyphi()
+    xyphi_wt = net.xyphi(t, xyphi_initial)
+    xyphi_ko = net.xyphi_masked(t, ~knockout.T, xyphi_initial)
+    xyphi_logFC = ar.logFC(xyphi_wt, xyphi_ko)
+    x_logFC, _, _ = Network.x_y_phi(xyphi_logFC)
+    
+    ko_3_obs_4.append(x_logFC[3, -1, 4])
+
+print(np.mean(ko_3_obs_4))
+print(np.std(ko_3_obs_4))
+
+
+
 
