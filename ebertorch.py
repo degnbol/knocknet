@@ -686,18 +686,22 @@ def X(BX, ko, X):
     return BX + C(ko, X)
 
 
-def loss(diff_tensor, weight=None, lasso=0.0, reg=ar.l1):
+def loss(diff_tensor, weight=None, lasso=0.0, reg=ar.l1, n_tf=None):
     """
     Get loss with optional l-norm 1 included
     :param diff_tensor: error column vectors aka matrix. prediction minus target.
     :param weight: matrix describing weights which can be used for regularization
     :param lasso: coefficient (often called lambda) used on regularization
     :param reg: regularization function, default is l1-norm
+    :param n_tf: 
     :return: list of losses, either [l2-norm, l2-norm] or [l2-norm + regularization, l2-norm]
     """
     l2 = ar.l2(diff_tensor)
     if not lasso or weight is None: return [l2, l2]
-    return [l2 + lasso * reg(weight), l2]
+    if n_tf is None: regularization = lasso * reg(weight)
+    # way to dampen PK more
+    else: regularization = .01 * lasso * reg(weight[:, :n_tf]) + lasso * reg(weight[:, n_tf:])
+    return [l2 + regularization, l2]
 
 
 def model(n_TF, n_PK, W, lasso, reg, remove_diag=False):
@@ -708,7 +712,7 @@ def model(n_TF, n_PK, W, lasso, reg, remove_diag=False):
         # make sure diagonal is zero
         _W = torch.fill_diagonal(W, 0)
         _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag)
-        return loss(UE(x, _BX, ko), W, lasso, reg)
+        return loss(UE(x, _BX, ko), W, lasso, reg, n_TF)
     
     return _model
 
@@ -743,7 +747,7 @@ def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False):
         _W = torch.fill_diagonal(W, 0)
         # make sure PK->protein edges are positive
         _B = B(_W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), remove_diag)
-        return loss(_B - true_B, W, lasso, reg)
+        return loss(_B - true_B, W, lasso, reg, n_TF)
     
     return _model
 

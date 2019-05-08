@@ -504,8 +504,13 @@ knockout = np.eye(n_gene, dtype=bool)
 tf_adj = np.zeros((n_gene, n_tf))
 pk_adj = np.zeros((n_gene, n_pk))
 pk_adj[2, 2] = 1
-tf_adj[4, 2] = 1
+tf_adj[4, 2] = -1
 tf_adj[12, 1] = 1
+tf_adj[5, 2] = -1
+pk_adj[1, 0] = 1
+tf_adj[2, 5] = -1
+tf_adj[7, 8] = 1
+tf_adj[11, 7] = -1
 
 net = Network(Network.random_genes(tf_adj), pk_adj)
 net.set_random_rates()
@@ -519,8 +524,8 @@ change = abs(np.diff(xyphi_logFC, axis=1)).mean(axis=(0, 2))
 
 plt.plot(change)
 
-# plt.imshow(xyphi_wt[range(0, 10), :])
-# plt.imshow(xyphi_ko[:, :, 4])
+plt.imshow(xyphi_wt[range(0, 10), :])
+plt.imshow(xyphi_ko[10, :, :])
 
 
 rw.write_array(net.edges(), "data/test_gnw/edges.mat")
