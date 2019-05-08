@@ -374,6 +374,9 @@ class Knocknet:
             for f in ["sum", "mean", "std", "min", "max", "median"]:
                 # if not preceded by a dot
                 command = re.sub(r"(?!\\.)" + f, r"panda." + f, command)
+            for f in ["corr", "cov"]:
+                # if not preceded by a dot
+                command = re.sub(r"(?!\\.)" + f + '\(', r"ar." + f + '(', command)
             # add all arrays to local memory
             local = {**local, **self.arrays}
             
@@ -383,7 +386,7 @@ class Knocknet:
                     command = "print(" + command + ")"
             else:
                 # put a left hand side variable name into self.arrays[...] and keep same whitespace as used originally.
-                command = re.sub(r"(\w+)(\s*)=", r"self.arrays['\1']\2=", command)
+                command = re.sub(r"(\w+)(\s*)=", r"self.arrays['\1']\2=", command, count=1)
                 
             
             io.log.debug("Running command: " + command)
@@ -613,7 +616,7 @@ class Knocknet:
         arr = self.arrays[self.args.name]
         if self.args.column_variables: arr = arr.T
         # make sure it is float64 so inverse is calculated correctly
-        self.arrays[self.args.out] = ar.partial_correlation(arr.astype('float64', copy=False))
+        self.arrays[self.args.out] = ar.partial_corr(arr.astype('float64', copy=False))
     
     
     def eye_function(self):
@@ -686,6 +689,9 @@ class Knocknet:
             self.args = argue.parse_args(self.parser, inp)
         # don't quit entire program when displaying help messages
         except SystemExit: return
+        except Exception:
+            io.log.error("parsing failed", exc_info=True)
+            return
         # run function and quit program on return value False
         try:
             if self.args.function() is False: return False

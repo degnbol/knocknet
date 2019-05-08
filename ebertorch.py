@@ -532,7 +532,7 @@ def weight(n):
     :param n: size of both shapes of the array
     :return: array with gaussian distributed random values
     """
-    return ar.fl(np.random.normal(scale=1. / n, size=(n, n)))
+    return ar.fl(abs(np.random.normal(scale=1. / n, size=(n, n))))
 
 
 def mask(array, mask=None):
@@ -741,6 +741,7 @@ def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False):
     def _model():
         # make sure diagonal is zero
         _W = torch.fill_diagonal(W, 0)
+        # make sure PK->protein edges are positive
         _B = B(_W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), remove_diag)
         return loss(_B - true_B, W, lasso, reg)
     
