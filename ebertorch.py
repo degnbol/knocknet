@@ -532,7 +532,7 @@ def weight(n):
     :param n: size of both shapes of the array
     :return: array with gaussian distributed random values
     """
-    return ar.fl(abs(np.random.normal(scale=1. / n, size=(n, n))))
+    return ar.fl(np.random.normal(scale=1. / n, size=(n, n)))
 
 
 def mask(array, mask=None):

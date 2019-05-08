@@ -4,6 +4,7 @@ import random
 import numpy as np
 import scipy.integrate as spi
 from degnlib.degnutil import array_util as ar, read_write as rw
+import matplotlib.pyplot as plt
 
 
 class RegulatoryModule:
@@ -237,29 +238,11 @@ class Gene:
                 out[inp] = self.f(ar.invwhere(inp, n_tf, dtype=float)) - basal
         return out
 
-  
+
 
 class Network:
     
     epsilon = 1e-10
-
-
-    @staticmethod
-    def random_c(W):
-        """
-        c is the balance between a phosphorylated TF and the unphosphorylated version being the active one.
-        Active as in it regulates its target gene, be it enhancing it or inhibiting it.
-        We are currently saying a given TF's state of being active is the same for all target genes.
-        :param W: 2D array of PK->protein edges to make sure that c is only 1 for proteins that *can* be phosphorylated.
-        :return: c value for each TF. 
-        0 and 1 for unphosphorylated and phosphorylated is the active version respectively.
-        """
-        n_gene, n_pk = W.shape
-        n_tf = n_gene - n_pk
-        c = np.random.choice([0, 1], size=n_tf)
-        never_phosphorylated = np.all(W[:n_tf, :] == 0, axis=1)
-        c[never_phosphorylated] = 0
-        return c
 
     @staticmethod
     def random_genes(adjacency_matrix, enhance_overall=False):
@@ -288,24 +271,21 @@ class Network:
         return np.log(2) / Network.random_half_life(size)
     
     
-    def __init__(self, genes, c, W):
+    def __init__(self, genes, W):
         """
         Create a new gene network for simulation of transcription, translation and phosphorylation (or other activation).
         :param genes: list of Gene instances. 
-        :param c: list of c values for each TF describing if its phosphorylated or unphosphorylated state is the one participating in gene regulation.
         :param W: 2D array weight describing the edges from PK to all proteins. 
         All values in W are positive. They can be seen as the rate of transfer from the kinase for a specific receiver 
         or alternatively as the rate of the phosphatase that receives the phosphor.
         """
         self.genes = genes
-        self.c = c
         self.W = W
         self.n_gene = len(genes)
-        self.n_tf = len(c)
-        self.n_pk = self.n_gene - self.n_tf
+        self.n_pk = W.shape[1]
+        self.n_tf = self.n_gene - self.n_pk
         assert W.shape == (self.n_gene, self.n_pk)
-        self.max_transcription, self.max_translation, self.mRNA_degradation, self.protein_degradation, \
-        self.phosphorylation_degradation = [None for _ in range(5)]
+        self.max_transcription, self.max_translation, self.mRNA_degradation, self.protein_degradation, = [None for _ in range(4)]
     
     
     def set_random_rates(self):
@@ -318,16 +298,15 @@ class Network:
         """
         self.max_transcription = self.mRNA_degradation = self.random_decay_rate(self.n_gene)
         self.max_translation = self.protein_degradation = self.random_decay_rate(self.n_gene)
-        self.phosphorylation_degradation = self.random_decay_rate(self.n_gene)
 
     
     def initial_phi(self):
         """
         Get the initial values for phi, the phosphorylated part of y.
-        Phi is needed for setting initial x and x is needed for setting inital y.
+        Phi is needed for setting initial x and x is needed for setting initial y.
         :return: 
         """
-        return np.random.rand(self.n_gene)
+        return np.repeat(.5, self.n_gene)
     
 
     def initial_x(self, phi_tf):
@@ -339,8 +318,7 @@ class Network:
         :param phi_tf: 1D array with the levels of phosphorylated TF at initial conditions.
         :return: x at initial condition
         """
-        y_tf = np.zeros(self.n_tf)
-        return self.max_transcription * self._f(self.a(phi_tf, y_tf)) / self.mRNA_degradation
+        return self.max_transcription * self._f(phi_tf) / self.mRNA_degradation
     
     
     def inital_y(self, x):
@@ -354,26 +332,40 @@ class Network:
         return self.max_translation * x / self.protein_degradation
 
 
-    def initial_xyphi(self):
+    def initial_xyphi(self, mask=None):
         """
         Get initial values for x, y, phi as a single vector with length 3 * n_gene
+        :param mask: optional list of the nodes with True for the nodes present and False for the nodes removed.
+        If mask is 2D with shape n,m it contains n separate masks and returns n separate initial conditions. 
         :return: 1D array
         """
-        phi = self.initial_phi()
-        x = self.initial_x(phi[:self.n_tf])
-        y = self.inital_y(x)
-        return np.concatenate((x, y, phi))
+        if mask is None:
+            phi = self.initial_phi()
+            x = self.initial_x(phi[:self.n_tf])
+            y = self.inital_y(x)
+            return np.concatenate((x, y, phi))
         
+        if mask.ndim == 1:
+            phi = self.initial_phi()
+            phi[~mask] = 0
+            x = self.initial_x(phi[:self.n_tf])
+            x[~mask] = 0
+            y = self.inital_y(x)
+            y[~mask] = 0
+            return np.concatenate((x, y, phi))
 
-    def a(self, phi_tf, y_tf):
-        """
-        The active part of TFs.
-        :param phi_tf: 1D array phi subset that only has TFs
-        :param y_tf: 1D array y subset that only has TFs
-        :return: 1D array a
-        """
-        # from a = c phi + (1 - c) phi_tilde, phi + phi_tilde = y
-        return (2 * self.c + 1) * phi_tf + (1 - self.c) * y_tf
+        if mask.ndim == 2:
+            out = []
+            for _mask in mask:
+                phi = self.initial_phi()
+                phi[~_mask] = 0
+                x = self.initial_x(phi[:self.n_tf])
+                x[~_mask] = 0
+                y = self.inital_y(x)
+                y[~_mask] = 0
+                out.append(np.concatenate((x, y, phi))[np.newaxis])
+            return np.concatenate(out)
+        
 
     def _f(self, a):
         return np.asarray([gene.f(a) for gene in self.genes])
@@ -403,7 +395,7 @@ class Network:
         :param y: 1D array the overall amount of protein y = (phi + phi_tilde)
         :return: 1D array d phi / dt
         """
-        return self._g(phi, y) - self.phosphorylation_degradation * phi
+        return self._g(phi, y)
 
     def _g(self, phi, y):
         """
@@ -414,7 +406,7 @@ class Network:
         :return: 
         """
         # assuming phi is sorted with TF first and PK after
-        return (self.W @ phi[self.n_tf:]) * (1 - phi / y)
+        return (self.W @ phi[self.n_tf:]) * (1 - phi)
     
     def dxyphidt(self, xyphi, _):
         """
@@ -425,7 +417,8 @@ class Network:
         """
         xyphi[xyphi < self.epsilon] = self.epsilon
         x, y, phi = xyphi[:self.n_gene], xyphi[self.n_gene:2*self.n_gene], xyphi[2*self.n_gene:]
-        return np.concatenate((self.dxdt(self.a(phi[:self.n_tf], y[:self.n_tf]), x), self.dydt(x, y), self.dphidt(phi, y)))
+        a = phi[:self.n_tf] * y[:self.n_tf]
+        return np.concatenate((self.dxdt(a, x), self.dydt(x, y), self.dphidt(phi, y)))
     
     
     def xyphi(self, t, initial_xyphi=None):
@@ -448,21 +441,24 @@ class Network:
         """
         Get x, y, phi as single vector at time(s) t found using scipy.integrate.odeint.
         :param t: number or iterable of numbers for the time points.
-        :param transcription_mask: 2D array where each ROW is a mask for transcription.
-        1s means the gene is transcribed as normal and 0s means they are turned off from transcription.
+        :param transcription_mask: 2D array where each ROW is a mask for transcription
+        with True indicating a gene is transcribed and False otherwise.
         :param initial_xyphi: optional initial conditions to set for x, y, phi.
         If not given they will be set automatically which will have random variation each time.
-        with True indicating a gene is transcribed and False otherwise.
+        It can be 2D to indicate different initial conditions along axis=0.
         :return: 3D array with first axis mask, second axis time, and third axis node index 
         for vectors of x, y, phi in that order.
         """
         if initial_xyphi is None: initial_xyphi = self.initial_xyphi()
         wildtype_transcription = self.max_transcription
         xyphi = []
-        for mask_row in transcription_mask:
+        for i, mask_row in enumerate(transcription_mask):
             self.max_transcription = wildtype_transcription.copy()
             self.max_transcription[~mask_row] = 0
-            xyphi.append(self.xyphi(t, initial_xyphi))
+            if initial_xyphi.ndim == 2:
+                xyphi.append(self.xyphi(t, initial_xyphi[i]))
+            else:
+                xyphi.append(self.xyphi(t, initial_xyphi))
         # reset to wildtype
         self.max_transcription = wildtype_transcription
         return np.asarray(xyphi)
@@ -505,26 +501,29 @@ n_tf, n_pk = 10, 3
 n_gene = n_tf + n_pk
 knockout = np.eye(n_gene, dtype=bool)
 
-tf_adj = np.random.choice([-1, 0, 1], p=[0.1, 0.8, 0.1], size=(n_gene, n_tf))
-pk_adj = np.random.rand(n_gene, n_pk)
-pk_adj[np.random.choice([False, True], p=[0.1, 0.9], size=(n_gene, n_pk))] = 0
-# tf_adj = np.zeros((n_gene, n_tf))
-# pk_adj = np.zeros((n_gene, n_pk))
-# tf_adj[4, 3] = 1
+tf_adj = np.zeros((n_gene, n_tf))
+pk_adj = np.zeros((n_gene, n_pk))
+pk_adj[2, 2] = 1
+tf_adj[4, 2] = 1
+tf_adj[12, 1] = 1
 
-net = Network(Network.random_genes(tf_adj, False), Network.random_c(pk_adj), pk_adj)
+net = Network(Network.random_genes(tf_adj), pk_adj)
 net.set_random_rates()
-xyphi_initial = net.initial_xyphi()
-t = [0, 1000]
-xyphi_wt = net.xyphi(t, xyphi_initial)
-xyphi_ko = net.xyphi_masked(t, ~knockout.T, xyphi_initial)
+t = range(0, 20, 1)
+xyphi_wt = net.xyphi(t, net.initial_xyphi())
+mask = ~knockout.T
+xyphi_ko = net.xyphi_masked(t, mask, net.initial_xyphi(mask))
 xyphi_logFC = ar.logFC(xyphi_wt, xyphi_ko)
 x_logFC, _, _ = Network.x_y_phi(xyphi_logFC)
-change = abs(np.diff(xyphi_logFC, axis=1)).mean(axis=(0, 2))[::2]
+change = abs(np.diff(xyphi_logFC, axis=1)).mean(axis=(0, 2))
+
+plt.plot(change)
+
+# plt.imshow(xyphi_wt[range(0, 10), :])
+# plt.imshow(xyphi_ko[:, :, 4])
 
 
-edges = net.edges()
-x = x_logFC[:, -1, :].T
-rw.write_array(edges, "data/test_gnw/edges.mat")
-rw.write_array(x, "data/test_gnw/gene.mat")
+rw.write_array(net.edges(), "data/test_gnw/edges.mat")
+rw.write_array(x_logFC[:, -1, :].T, "data/test_gnw/gene.mat")
+
 
