@@ -700,7 +700,7 @@ def loss(diff_tensor, weight=None, lasso=0.0, reg=ar.l1, n_tf=None):
     if not lasso or weight is None: return [l2, l2]
     if n_tf is None: regularization = lasso * reg(weight)
     # way to dampen PK more
-    else: regularization = .01 * lasso * reg(weight[:, :n_tf]) + lasso * reg(weight[:, n_tf:])
+    else: regularization = .1 * lasso * reg(weight[:, :n_tf]) + lasso * reg(weight[:, n_tf:])
     return [l2 + regularization, l2]
 
 
