@@ -5,13 +5,12 @@ import argparse
 import numpy as np
 from utilities import design as de
 from degnlib.degnutil import (array_util as ar, input_output as io, path_util as pa, collection_util as co, 
-                              argument_parsing as argue, read_write as rw, pandas_util as panda)
+                              argument_parsing as argue, read_write as rw, pandas_util as panda, sci_util as sci)
+from degnlib.rocauc import ROCAUC
 from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
 import plot
-import warnings
-warnings.simplefilter(action='ignore', category=FutureWarning)
 
 """
 This script is a interactive access point for the project.
@@ -86,7 +85,8 @@ class Knocknet:
                 "read": self.get_read_parser(), "write": self.get_write_parser(), "array": self.get_array_parser(), 
                 "info": self.get_info_parser(), "plot": self.get_plot_parser(), "imshow": self.get_imshow_parser(), 
                 "edge": self.get_edge_parser(), "node": self.get_node_parser(), "pcor": self.get_partial_correlation_parser(),
-                "eye": self.get_eye_parser(), "random": self.get_random_parser(), "rename": self.get_rename_parser(),}
+                "eye": self.get_eye_parser(), "random": self.get_random_parser(), "rename": self.get_rename_parser(),
+                "auc": self.get_auc_parser(),}
 
 
     def get_menu_parser(self):
@@ -117,6 +117,7 @@ class Knocknet:
     def get_quit_parser(self):
         parser = argparse.ArgumentParser(add_help=False, description="Quit the program with a warning prompt.")
         argue.force(parser)
+        argue.yes(parser)
         parser.set_defaults(function=self.quit_function)
         return parser
 
@@ -318,7 +319,16 @@ class Knocknet:
         parser.add_argument("name", help="Original name of array.")
         parser.add_argument("out", help="New name of array.")
         return parser
-    
+
+
+    def get_auc_parser(self):
+        parser = argparse.ArgumentParser(add_help=False,
+                                         description="Get AUC of two arrays.")
+        parser.set_defaults(function=self.auc_function)
+        parser.add_argument("y_true", help="Array key for true labels.")
+        parser.add_argument("y_score", help="Array key for score values.")
+        return parser
+
 
     # functions
 
@@ -337,7 +347,7 @@ class Knocknet:
         Code to run if quitting menu is chosen.
         :return: False if quitting, True otherwise
         """
-        if self.args.force: return False
+        if self.args.force or self.args.yes: return False
         return not io.confirm("Quit program (y/n)? ")
 
 
@@ -636,7 +646,7 @@ class Knocknet:
         self.parse_shape()
         shape = self.args.shape
         if len(shape) == 1: shape *= 2
-        if self.args.uniform is None: arr = ar.normal_trunc(size=shape, std=self.args.std)
+        if self.args.uniform is None: arr = sci.normal_trunc(size=shape, std=self.args.std)
         else:
             if not self.args.uniform: self.args.uniform = [0, 1]
             arr = np.random.uniform(*self.args.uniform, size=shape)
@@ -654,6 +664,8 @@ class Knocknet:
         self.arrays[self.args.out] = self.arrays[self.args.name]
         del self.arrays[self.args.name]
 
+    def auc_function(self):
+        print(ROCAUC(self.arrays[self.args.y_true], self.arrays[self.args.y_score]))
     
     # methods
 
@@ -738,8 +750,8 @@ def main(network):
 
 if __name__ == '__main__':
     # instantiate a new default network
-    from ebertorch import Ebertorch
-    main(Ebertorch())
+    from gnwnet import Gnwnet
+    main(Gnwnet())
     
     
 

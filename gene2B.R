@@ -156,12 +156,11 @@ estimate.L2<-function(eqs, lambda=0.01) {
     }
 } 
 
-gene2T<-function(gene, ko) {
+gene2T<-function(gene) {
     # create T matrix of all total causal effects for a table of gene expression measurements
     n = nrow(gene)
-    m = ncol(gene)
-    ntotals = array(0, c(n, m))
-    for (i in 1:m) {
+    ntotals = array(0, c(n, n))
+    for (i in 1:n) {
         for (j in 1:n) {
             ntotals[j,i] = gene[j,i] / gene[i,i]
         }
@@ -195,18 +194,15 @@ T2B<-function(ntotals, lambda=0.01) {
 
 # arguments
 args = commandArgs(trailingOnly=TRUE)
-if (length(args)!=3) {
-    stop("Supply three arguments: gene infile, ko infile, B outfile.", call.=FALSE)
+if (length(args)!=2) {
+    stop("Supply two arguments: gene infile, B outfile.", call.=FALSE)
 }
 gene.fname = args[1]
-ko.fname = args[2]
-outfname = args[3]
+outfname = args[2]
 
 cat("Reading", gene.fname, "\n")
 gene = read.table(gene.fname)
-cat("Reading", ko.fname, "\n")
-ko = read.table(ko.fname)
-ntotals = gene2T(gene, ko)
+ntotals = gene2T(gene)
 B = T2B(ntotals, lambda=0.0001)
 cat("Writing to", outfname, "\n")
 write.table(B, outfname, sep=" ", row.names=F, col.names=F)

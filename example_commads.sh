@@ -54,5 +54,5 @@ write edges nodes -path edges.csv nodes.csv -sep ,
 # quit program
 quit
 
-# run the whole thing in one command, overwriting exisiting files
+# run the whole thing in one command, overwriting existing files
 knocknet run -f

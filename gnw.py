@@ -3,8 +3,7 @@
 import random
 import numpy as np
 import scipy.integrate as spi
-from degnlib.degnutil import array_util as ar, read_write as rw
-import matplotlib.pyplot as plt
+from degnlib.degnutil import array_util as ar, sci_util as sci
 
 
 class RegulatoryModule:
@@ -23,7 +22,7 @@ class RegulatoryModule:
         :param size: :param size: int number of inputs so n_activators + n_deactivators
         :return: 
         """
-        return ar.normal_trunc(1, 10, 2, 2, size=size)
+        return sci.normal_trunc(1, 10, 2, 2, size=size)
     
     @staticmethod
     def random_inhibitor(n_activators, n_deactivators):
@@ -188,15 +187,15 @@ class Gene:
 
     @staticmethod
     def _random_delta_activation(size):
-        return ar.normal_trunc(Gene._weak_activation, 1, size=size)
+        return sci.normal_trunc(Gene._weak_activation, 1, size=size)
 
     @staticmethod
     def _random_low_basal_rate():
-        return ar.normal_trunc(0, Gene._weak_activation, 0, 0.05)
+        return sci.normal_trunc(0, Gene._weak_activation, 0, 0.05)
 
     @staticmethod
     def _random_medium_basal_rate():
-        return ar.normal_trunc(Gene._weak_activation, 1 - Gene._weak_activation, 0.05)
+        return sci.normal_trunc(Gene._weak_activation, 1 - Gene._weak_activation, 0.05)
 
 
     def __init__(self, modules, alpha):
@@ -264,7 +263,7 @@ class Network:
 
     @staticmethod
     def random_half_life(size):
-        return ar.normal_trunc(5, 50, size=size)
+        return sci.normal_trunc(5, 50, size=size)
 
     @staticmethod
     def random_decay_rate(size):
@@ -339,8 +338,8 @@ class Network:
         """
         Get initial values for x, y, phi as a single vector with length 3 * n_gene
         :param mask: optional list of the nodes with True for the nodes present and False for the nodes removed.
-        If mask is 2D with shape n,m it contains n separate masks and returns n separate initial conditions. 
-        :return: 1D array
+        If mask is 2D with shape n,m it contains m separate masks and returns m separate initial conditions. 
+        :return: 1D array or 2D array if 2D mask is given. Each column is an experiment
         """
         if mask is None:
             a = self.initial_a()
@@ -359,7 +358,7 @@ class Network:
 
         if mask.ndim == 2:
             out = []
-            for _mask in mask:
+            for _mask in mask.T:
                 a = self.initial_a()
                 a[~_mask] = 0
                 x = self.initial_x(a[:self.n_tf])
@@ -367,7 +366,7 @@ class Network:
                 y = self.inital_y(x)
                 y[~_mask] = 0
                 out.append(np.concatenate((x, y, a))[np.newaxis])
-            return np.concatenate(out)
+            return np.concatenate(out).T
         
 
     def _f(self, phi):
@@ -443,7 +442,7 @@ class Network:
         """
         Get x, y, phi as single vector at time(s) t found using scipy.integrate.odeint.
         :param t: number or iterable of numbers for the time points.
-        :param transcription_mask: 2D array where each ROW is a mask for transcription
+        :param transcription_mask: 2D array where each column is a mask for transcription in an experiment
         with True indicating a gene is transcribed and False otherwise.
         :param initial_xya: optional initial conditions to set for x, y, phi.
         If not given they will be set automatically which will have random variation each time.
@@ -454,11 +453,11 @@ class Network:
         if initial_xya is None: initial_xya = self.initial_xya()
         wildtype_transcription = self.max_transcription
         xya = []
-        for i, mask_row in enumerate(transcription_mask):
+        for i, mask_row in enumerate(transcription_mask.T):
             self.max_transcription = wildtype_transcription.copy()
             self.max_transcription[~mask_row] = 0
             if initial_xya.ndim == 2:
-                xya.append(self.xya(t, initial_xya[i]))
+                xya.append(self.xya(t, initial_xya[:, i]))
             else:
                 xya.append(self.xya(t, initial_xya))
         # reset to wildtype
@@ -499,37 +498,71 @@ class Network:
 
 
 
-n_tf, n_pk = 10, 3
-n_gene = n_tf + n_pk
-knockout = np.eye(n_gene, dtype=bool)
-
-tf_adj = np.zeros((n_gene, n_tf))
-pk_adj = np.zeros((n_gene, n_pk))
-pk_adj[2, 2] = 1
-tf_adj[4, 2] = -1
-tf_adj[12, 1] = 1
-tf_adj[5, 2] = -1
-pk_adj[1, 0] = 1
-tf_adj[2, 5] = -1
-tf_adj[7, 8] = 1
-tf_adj[11, 7] = -1
-
-net = Network(Network.random_genes(tf_adj), pk_adj)
-net.set_random_rates()
-t = range(0, 20, 1)
-xya_wt = net.xya(t, net.initial_xya())
-mask = ~knockout.T
-xya_ko = net.xya_masked(t, mask, net.initial_xya(mask))
-xya_logFC = ar.logFC(xya_wt, xya_ko)
-x_logFC, _, _ = Network.x_y_a(xya_logFC)
-change = abs(np.diff(xya_logFC, axis=1)).mean(axis=(0, 2))
-plt.plot(change)
-
-# plt.imshow(xya_wt[range(0, 10), :])
-# plt.imshow(xya_ko[10, :, :])
 
 
-rw.write_array(net.edges(), "data/test_gnw/edges.mat")
-rw.write_array(x_logFC[:, -1, :].T, "data/test_gnw/gene.mat")
+def xya_wt_ko(network, t, mask):
+    """
+    Get a tuple with xya values for wildtype and a range of knockout experiments at some time points.
+    The inital conditions are made randomly.
+    :param network: instance of Network
+    :param t: range/list of time points
+    :param mask: array masking to indicate nodes kept in each experiment
+    :return: (xya_wt, xya_masked)
+    """
+    return network.xya(t, network.initial_xya()), \
+           network.xya_masked(t, mask, network.initial_xya(mask))
+
+
+
+def synthesize(adjacency, n_pk, knockout=None, thres=0.005, tries=10):
+    """
+    Synthesize logFC gene expression reads for a random network generated based on edge signs.
+    :param adjacency: adjacency matrix with TF columns and PK columns. 
+    TF edges are -1, 0, or 1 while PK edges are 0, 1
+    :param n_pk: optional int number of columns toward right are for PK.
+    :param knockout: optional logical knockout indexing matrix 
+    indicating genes knockout with True in the first column for the first experiment and so on.
+    By default each gene is KOed once by itself.
+    :param thres: optional threshold for accepting convergence
+    :param tries: number of times to try to randomize network before giving up in case of no convergence.
+    :return: approximate edge values, logFC mRNA reads
+    """
+    n_gene = len(adjacency)
+    if knockout is None: mask = ~np.eye(n_gene, dtype=bool)
+    else: mask = ~knockout.astype(bool)
+    
+    tf_adj = adjacency[:, :-n_pk]
+    pk_adj = adjacency[:, -n_pk:]
+    
+    for _ in range(tries):
+        net = Network(Network.random_genes(tf_adj), pk_adj)
+        net.set_random_rates()
+        
+        for time_scale in range(3):
+            # take 10 steps
+            t = range(0, 10**(time_scale + 1), 10**time_scale)
+            
+            _xya_wt_ko = sci.odeint_filter(xya_wt_ko, net, t, mask)
+            if _xya_wt_ko is None: break
+            xya_logFC = ar.logFC(*_xya_wt_ko)
+            
+            # look for approximate convergence
+            change = abs(np.diff(xya_logFC, axis=1)).mean(axis=(0, 2))
+            if change[-1] < thres:
+                x_logFC, _, _ = Network.x_y_a(xya_logFC)
+                return net.edges(), x_logFC[:, -1, :].T
+    
+
+
+def sign_adjacency(arr, n_pk):
+    """
+    Provide random sign to unsigned edges for TFs.
+    :param arr: array with 1s and 0s
+    :param n_pk: 
+    :return: inplace same array but around half of 1s are now -1s
+    """
+    n_tf = arr.shape[1] - n_pk
+    arr[:, :n_tf] *= np.random.choice([-1, 1], size=(arr.shape[0], n_tf))
+    return arr
 
 

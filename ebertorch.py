@@ -112,8 +112,10 @@ class Ebertorch(Knocknet):
         argue2.regularization(parser)
         parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
         parser.add_argument("-n-tf", "--n-tf", type=int, help="Number of transcription factors. n_pk + n_tf = n_gene.")
-        parser.add_argument("-B-diag", "--remove-B-diag", action="store_true", 
+        parser.add_argument("-B-diag", "--remove-B-diag", action="store_true",
                             help="Set flag to remove self connections in B matrix which corresponds to genes indirectly amplifying themselves.")
+        parser.add_argument("-pos", "--positive-pk", action="store_true",
+                            help="Set flag to force PK->protein edges to be positive.")
 
         return parser
 
@@ -336,10 +338,10 @@ class Ebertorch(Knocknet):
         reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
         self.parse_n_tf_pk()
         self.set_W()
-        self.model = model(self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag)
+        self.model = model(self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag, self.args.positive_pk)
         self.model_pred = model_pred(self.n_tf, self.n_pk, self.W, self.args.remove_B_diag)
         if "B" in self.arrays:
-            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag)
+            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.lasso, reg, self.args.remove_B_diag, self.args.positive_pk)
         
 
     def training_function(self):
@@ -704,13 +706,16 @@ def loss(diff_tensor, weight=None, lasso=0.0, reg=ar.l1, n_tf=None):
     return [l2 + regularization, l2]
 
 
-def model(n_TF, n_PK, W, lasso, reg, remove_diag=False):
+def model(n_TF, n_PK, W, lasso, reg, remove_diag=False, positive_pk=False):
     
     def _model(ko, x):
         # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
         ko, x = torch.tensor(ko), torch.tensor(x)
         # make sure diagonal is zero
         _W = torch.fill_diagonal(W, 0)
+        if positive_pk:
+            # make sure PK->protein edges are positive
+            _W = tc.cat((_W[:, :n_TF], torch.relu(_W[:, n_TF:])), dim=1)
         _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag)
         return loss(UE(x, _BX, ko), W, lasso, reg, n_TF)
     
@@ -727,7 +732,7 @@ def model_pred(n_TF, n_PK, W, remove_diag=False):
     return _model
 
 
-def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False):
+def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False, positive_pk=False):
     """
     B -> W
     Given B we can get a model that describes the error to minimize in order to get W.
@@ -738,6 +743,7 @@ def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False):
     :param lasso: coef for reg
     :param reg: 
     :param remove_diag: 
+    :param positive_pk: 
     :return: 
     """
     true_B = torch.tensor(true_B)
@@ -745,7 +751,9 @@ def model_B(true_B, n_TF, n_PK, W, lasso, reg, remove_diag=False):
     def _model():
         # make sure diagonal is zero
         _W = torch.fill_diagonal(W, 0)
-        # make sure PK->protein edges are positive
+        if positive_pk:
+            # make sure PK->protein edges are positive
+            _W = tc.cat((_W[:, :n_TF], torch.relu(_W[:, n_TF:])), dim=1)
         _B = B(_W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), remove_diag)
         return loss(_B - true_B, W, lasso, reg, n_TF)
     
