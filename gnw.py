@@ -49,12 +49,9 @@ class RegulatoryModule:
         self.binds_as_complex = binds_as_complex
         self.is_inhibitor = is_inhibitor
     
-    def initialize_random(self, enhance_overall=False):
+    def initialize_random(self):
         """
         If a setting is not set for this module it will here be set randomly.
-        :param enhance_overall: bool if regulatory modules should be enhancing genes overall more than inhibiting.
-        If True, this will modify the sign of some edges onto inhibiting regulatory units, so the given signed adjacency matrix 
-        will have some of its negative signs positive if the edges are calculated using the gene and network edges functions.
         """
         if self.k is None:
             self.k = self.random_k(len(self.inputs))
@@ -67,7 +64,8 @@ class RegulatoryModule:
             # if we turn out to be an inhibitor, we reverse all inputs
             # so what was called a repressor before will still be a repressor of the gene by being an activator of this
             # inhibiting regulatory unit
-            if self.is_inhibitor and not enhance_overall:
+            if self.is_inhibitor:
+                # swap activators and deactivators
                 self.inputs = self.inputs[self.n_activators:] + self.inputs[:self.n_activators]
                 self.n_activators, self.n_deactivators = self.n_deactivators, self.n_activators
                 
@@ -101,11 +99,10 @@ class Gene:
 
 
     @staticmethod
-    def random_modules(input_nodes, input_edges, enhance_overall=False):
+    def random_modules(input_nodes, input_edges):
         """
         :param input_nodes: int 1D array of indexes in the overall list of proteins for the TFs controlling this gene
         :param input_edges: int 1D array of the edge value for the inputs, if negative it has a repressing effect
-        :param enhance_overall: see RegulatoryModule.initialize_random
         :return: list of regulatory module instances
         """
         n_inputs = len(input_nodes)
@@ -122,7 +119,7 @@ class Gene:
             nodes, edges = input_nodes[indexes], input_edges[indexes]
             # if there was by accident any edges with value 0 they are filtered out by the strict less and greater than
             module = RegulatoryModule(nodes[edges > 0], nodes[edges < 0])
-            module.initialize_random(enhance_overall)
+            module.initialize_random()
             modules.append(module)
         
         return modules
@@ -244,20 +241,19 @@ class Network:
     epsilon = 1e-10
 
     @staticmethod
-    def random_genes(adjacency_matrix, enhance_overall=False):
+    def random_genes(adjacency_matrix):
         """
         Return a list of gene objects created randomly and connected by TF edges specified in the given weight matrix.
         :param adjacency_matrix: weight matrix showing the edges from TF protein to all proteins (both TF and PK).
         The index [i,j] indicates the edge from TF j to protein i. 
         Only the sign is used, -1 for repressor, 0 for no influence, 1 for activator.
         This means if both edges with TF and PK as source are in the same weight matrix, there should be performed indexing before use.
-        :param enhance_overall: see RegulatoryModule
         :return: list of gene instances
         """
         genes = []
         for row in adjacency_matrix:
             nodes = np.nonzero(row != 0)[0]
-            modules = Gene.random_modules(nodes, row[nodes], enhance_overall)
+            modules = Gene.random_modules(nodes, row[nodes])
             genes.append(Gene(modules, Gene.random_alpha(modules)))
         return genes
 
