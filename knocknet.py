@@ -6,7 +6,7 @@ import numpy as np
 from utilities import design as de
 from degnlib.degnutil import (array_util as ar, input_output as io, path_util as pa, collection_util as co, 
                               argument_parsing as argue, read_write as rw, pandas_util as panda, sci_util as sci)
-from degnlib.rocauc import ROCAUC
+from degnlib import rocauc as ROC
 from utilities.feature_prompt import feature_prompt
 import configurations as config
 from imshow import write as imshow_write, plot as imshow
@@ -327,6 +327,7 @@ class Knocknet:
         parser.set_defaults(function=self.auc_function)
         parser.add_argument("y_true", help="Array key for true labels.")
         parser.add_argument("y_score", help="Array key for score values.")
+        parser.add_argument("-sign", "--sign", action="store_true", help="Get the pos, neg, macro and micro AUCs.")
         return parser
 
 
@@ -665,7 +666,11 @@ class Knocknet:
         del self.arrays[self.args.name]
 
     def auc_function(self):
-        print(ROCAUC(self.arrays[self.args.y_true], self.arrays[self.args.y_score]))
+        y_true, y_score = self.arrays[self.args.y_true], self.arrays[self.args.y_score]
+        if not self.args.sign: print(ROC.ROCAUC(y_true, y_score))
+        else:
+            fprs, tprs = ROC.ROCs(y_true, y_score)
+            for fpr, tpr in zip(fprs, tprs): print(ROC.AUC(fpr, tpr))
     
     # methods
 
