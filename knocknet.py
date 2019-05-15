@@ -181,8 +181,11 @@ class Knocknet:
         parser.add_argument("-name", "--name", nargs="*", default=[],
                             help="The naming to the array(s). "
                                  "If this argument is ignored, the name will be the stem of the path.")
-        parser.add_argument("-inc", "--increment", action="store_true", 
+        inc_or_3d = parser.add_mutually_exclusive_group()
+        inc_or_3d.add_argument("-inc", "--increment", action="store_true", 
                             help="Read the most incremented version of the given name.")
+        inc_or_3d.add_argument("-3d", "--3d", dest="all_incs", action="store_true",
+                            help="Read all increments of the given name as each a layer of a 3D array.")
         parser.set_defaults(function=self.read_function)
         return parser
 
@@ -378,7 +381,6 @@ class Knocknet:
         """Run a python command. """
         # collect the command to one, it might be split in pieces
         command = " ".join(self.args.command)
-        local = locals()
         
         if self.args.easy:
             # make sure commands are ready for a dataframe or array
@@ -388,22 +390,22 @@ class Knocknet:
             for f in ["corr", "cov"]:
                 # if not preceded by a dot
                 command = re.sub(r"(?!\\.)" + f + '\(', r"ar." + f + '(', command)
-            # add all arrays to local memory
-            local = {**local, **self.arrays}
             
             # if not assignment takes place and we only have 1 command we print
             if "=" not in command:
                 if "\n" not in command and ";" not in command:
                     command = "print(" + command + ")"
-            else:
-                # put a left hand side variable name into self.arrays[...] and keep same whitespace as used originally.
-                command = re.sub(r"(\w+)(\s*)=", r"self.arrays['\1']\2=", command, count=1)
-                
             
             io.log.debug("Running command: " + command)
         
+        local = locals()
+        # add all arrays to local memory
+        local = {**local, **self.arrays}
         try: exec(command, globals(), local)
         except Exception as exception: print("There was an error:", exception)
+        else:
+            # add all changes in local array to kept arrays
+            for key in self.arrays: self.arrays[key] = local[key]
 
 
     def get_function(self):
@@ -467,8 +469,13 @@ class Knocknet:
             paths = [pa.get_highest_increment(p) for p in paths]
         
         for path, name in zip(paths, self.args.name):
-            io.log.info("reading array %s from path %s" % (name, path))
-            self.arrays[name] = rw.read_array(path)
+            if not self.args.all_incs:
+                io.log.info("reading array {} from path {}".format(name, path))
+                self.arrays[name] = rw.read_array(path)
+            else:
+                paths = pa.get_increments(path)
+                io.log.info("reading array {} from paths {}".format(name, paths))
+                self.arrays[name] = np.concatenate([rw.read_array(p) for p in paths], axis=2)
     
 
     def write_function(self):
