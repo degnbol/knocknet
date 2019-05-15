@@ -475,7 +475,7 @@ class Knocknet:
             else:
                 paths = pa.get_increments(path)
                 io.log.info("reading array {} from paths {}".format(name, paths))
-                self.arrays[name] = np.concatenate([rw.read_array(p) for p in paths], axis=2)
+                self.arrays[name] = np.stack([rw.read_array(p) for p in paths])
     
 
     def write_function(self):
@@ -671,7 +671,8 @@ class Knocknet:
     def rename_function(self):
         self.arrays[self.args.out] = self.arrays[self.args.name]
         del self.arrays[self.args.name]
-
+    
+    
     def auc_function(self):
         y_true, y_score = self.arrays[self.args.y_true], self.arrays[self.args.y_score]
         if not self.args.sign: print(ROC.ROCAUC(y_true, y_score))
