@@ -476,6 +476,7 @@ class Knocknet:
                 paths = pa.get_increments(path)
                 io.log.info("reading array {} from paths {}".format(name, paths))
                 self.arrays[name] = np.stack([rw.read_array(p) for p in paths])
+                assert self.arrays[name].ndim == 3
     
 
     def write_function(self):
