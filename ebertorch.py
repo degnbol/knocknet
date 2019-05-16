@@ -119,7 +119,7 @@ class Ebertorch(Knocknet):
                             help="Set flag to remove self connections in B matrix which corresponds to genes indirectly amplifying themselves.")
         parser.add_argument("-pos", "--positive-pk", action="store_true",
                             help="Set flag to force PK->protein edges to be positive.")
-        parser.add_argument("-conf", "--conf", type=int,
+        parser.add_argument("-conf", "--conf", type=int, default=1, 
                             help="The configuration to use: 1, 2, or 3.")
         parser.add_argument("-nonlin", "--nonlin", action="store_true",
                             help="Set flag to add tanh nonlin to B.")
@@ -609,12 +609,12 @@ def B(W, I_TF, I_PK, remove_diag=False, conf=1, nonlin=False):
     I_TF = torch.tensor(I_TF)
     I_PK = torch.tensor(I_PK)
     I = tc.eye(W.shape[0], I_PK.shape[1])
-    if conf==1:
-        _B = W @ I_TF @ torch.inv(I - W @ I_PK)
-    elif conf==2:
+    if conf==2:
         _B = W @ I_TF @ torch.inv(2 * I - W @ I_PK)
     elif conf == 3:
         _B = W @ I_TF @ torch.inv(2 * I - 1/2 * W @ I_PK @ W)
+    else: # assume conf==1
+        _B = W @ I_TF @ torch.inv(I - W @ I_PK)
     
     if nonlin:
         _B = tc.tanh(_B)

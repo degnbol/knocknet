@@ -126,7 +126,7 @@ class Knocknet:
         parser = argparse.ArgumentParser(add_help=False, description="Run commands in the program from file(s).")
         parser.set_defaults(function=self.command_function)
         parser.add_argument("file", type=argparse.FileType('r'), help="File with a commands written on each line.")
-        parser.add_argument("args", nargs="*", help="Args given to the command file (used as ${@}, ${1}, ${2}, etc.).")
+        parser.add_argument("cmd_args", nargs="*", default=[], help="Args given to the command file (used as ${@}, ${1}, ${2}, etc.).")
         return parser
 
 
@@ -361,15 +361,16 @@ class Knocknet:
         Run commands read from file
         :return: False if to exit program
         """
+        cmd_args = self.args.cmd_args
         # allow all the commands for interactive mode in case we are running this in command line
         self.update_menu_parser()
         with self.args.file as file:
             for line in file:
                 line = line.strip()
                 # replace arg variables with their given value if written as ${1}
-                for i, arg in enumerate(self.args.args):
+                for i, arg in enumerate(cmd_args):
                     line = line.replace("${" + str(i+1) + "}", arg)
-                line = line.replace("${@}", " ".join(self.args.args))
+                line = line.replace("${@}", " ".join(cmd_args))
                 print("> " + line)
                 if self.run_input(line) is False: return False
 
