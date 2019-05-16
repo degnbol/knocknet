@@ -125,7 +125,8 @@ class Knocknet:
     def get_command_parser(self):
         parser = argparse.ArgumentParser(add_help=False, description="Run commands in the program from file(s).")
         parser.set_defaults(function=self.command_function)
-        parser.add_argument("files", type=argparse.FileType('r'), nargs="+", help="Files with a command written on each line.")
+        parser.add_argument("file", type=argparse.FileType('r'), help="File with a commands written on each line.")
+        parser.add_argument("args", nargs="*", help="Args given to the command file (used as ${@}, ${1}, ${2}, etc.).")
         return parser
 
 
@@ -362,12 +363,15 @@ class Knocknet:
         """
         # allow all the commands for interactive mode in case we are running this in command line
         self.update_menu_parser()
-        for handle in self.args.files:
-            with handle as file:
-                for line in file:
-                    line = line.strip()
-                    print("> " + line)
-                    if self.run_input(line) is False: return False
+        with self.args.file as file:
+            for line in file:
+                line = line.strip()
+                # replace arg variables with their given value if written as ${1}
+                for i, arg in enumerate(self.args.args):
+                    line = line.replace("${" + str(i+1) + "}", arg)
+                line = line.replace("${@}", " ".join(self.args.args))
+                print("> " + line)
+                if self.run_input(line) is False: return False
 
 
     def bash_function(self):
