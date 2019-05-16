@@ -121,6 +121,8 @@ class Ebertorch(Knocknet):
                             help="Set flag to force PK->protein edges to be positive.")
         parser.add_argument("-conf", "--conf", type=int,
                             help="The configuration to use: 1, 2, or 3.")
+        parser.add_argument("-nonlin", "--nonlin", action="store_true",
+                            help="Set flag to add tanh nonlin to B.")
 
         return parser
 
@@ -343,10 +345,10 @@ class Ebertorch(Knocknet):
         reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
         self.parse_n_tf_pk()
         self.set_W()
-        self.model = model(self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg, self.args.remove_B_diag, self.args.positive_pk, self.args.conf)
+        self.model = model(self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg, self.args.remove_B_diag, self.args.positive_pk, self.args.conf, self.args.nonlin)
         self.model_pred = model_pred(self.n_tf, self.n_pk, self.W, self.args.remove_B_diag)
         if "B" in self.arrays:
-            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, args.tf_reg, self.args.pk_reg, reg, self.args.remove_B_diag, self.args.positive_pk, self.args.conf)
+            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg, self.args.remove_B_diag, self.args.positive_pk, self.args.conf, self.args.nonlin)
         
 
     def training_function(self):
@@ -595,7 +597,7 @@ def B_k(W, I_TF, I_PK, U_k, remove_diag=False):
     return B(U_k @ W, I_TF, I_PK, remove_diag)
 
 
-def B(W, I_TF, I_PK, remove_diag=False, conf=1):
+def B(W, I_TF, I_PK, remove_diag=False, conf=1, nonlin=False):
     """
     Get B from W
     :param W: shared variable 
@@ -613,6 +615,9 @@ def B(W, I_TF, I_PK, remove_diag=False, conf=1):
         _B = W @ I_TF @ torch.inv(2 * I - W @ I_PK)
     elif conf == 3:
         _B = W @ I_TF @ torch.inv(2 * I - 1/2 * W @ I_PK @ W)
+    
+    if nonlin:
+        _B = tc.tanh(_B)
     # B cannot have values in the diagonal according to paper.
     # not sure if it should be removed or not. some indication it should
     if remove_diag: return torch.fill_diagonal(_B, 0)
@@ -648,7 +653,7 @@ def Ue_k(x_k, B_k, c_k, U_k):
     return (tc.eye(B_k.shape[0]) - U_k @ B_k) @ x_k - c_k
 
 
-def UBX(X, W, I_TF, I_PK, ko, remove_diag=False, conf=1):
+def UBX(X, W, I_TF, I_PK, ko, remove_diag=False, conf=1, nonlin=False):
     """
     Get U_k @ B @ x for each (U_k,x) 
     :param X: columns of observations aka matrix
@@ -658,7 +663,7 @@ def UBX(X, W, I_TF, I_PK, ko, remove_diag=False, conf=1):
     :param ko: 
     :return: 
     """
-    _BX = B(W, I_TF, I_PK, remove_diag, conf) @ X
+    _BX = B(W, I_TF, I_PK, remove_diag, conf, nonlin) @ X
     return U(ko) * _BX
 
 
@@ -715,7 +720,7 @@ def loss(diff_tensor, weight=None, tf_reg=0, pk_reg=0, reg=ar.l1, n_tf=None):
     return [l2 + regularization, l2]
 
 
-def model(n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=False, conf=1):
+def model(n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=False, conf=1, nonlin=False):
     
     def _model(ko, x):
         # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
@@ -725,7 +730,7 @@ def model(n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=Fal
         if positive_pk:
             # make sure PK->protein edges are positive
             _W = tc.cat((_W[:, :n_TF], torch.relu(_W[:, n_TF:])), dim=1)
-        _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag, conf)
+        _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag, conf, nonlin)
         return loss(UE(x, _BX, ko), W, tf_reg, pk_reg, reg, n_TF)
     
     return _model
@@ -741,7 +746,7 @@ def model_pred(n_TF, n_PK, W, remove_diag=False):
     return _model
 
 
-def model_B(true_B, n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=False, conf=1):
+def model_B(true_B, n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=False, conf=1, nonlin=False):
     """
     B -> W
     Given B we can get a model that describes the error to minimize in order to get W.
@@ -763,7 +768,7 @@ def model_B(true_B, n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, posit
         if positive_pk:
             # make sure PK->protein edges are positive
             _W = tc.cat((_W[:, :n_TF], torch.relu(_W[:, n_TF:])), dim=1)
-        _B = B(_W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), remove_diag, conf)
+        _B = B(_W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), remove_diag, conf, nonlin)
         return loss(_B - true_B, W, tf_reg, pk_reg, reg, n_TF)
     
     return _model
