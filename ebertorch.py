@@ -655,8 +655,8 @@ def UBX(X, W, I_TF, I_PK, ko, remove_diag=False, conf=1, nonlin=False, exp=False
     :return: 
     """
     _B = B(W, I_TF, I_PK, remove_diag, conf, nonlin)
-    if exp: _BX = B @ tc.exp(X)
-    else: _BX = B @ X
+    if exp: _BX = _B @ tc.exp(X)
+    else: _BX = _B @ X
     return U(ko) * _BX
 
 
