@@ -200,8 +200,7 @@ class Knocknet:
         # append makes it possible to use append const with the cost that args.name will be a jagged array
         parser.add_argument("name", nargs="*", default=[], action="append", help="The name of the array(s) to write.")
         parser.add_argument("-path", "--path", nargs="*", default=[],
-                            help="The path(s) to write the array(s) to. "
-                                 "Ignore to give default array suffix.")
+                            help="The path(s) to write the array(s) to. Ignore to give default array suffix.")
         parser.add_argument("-weights", "--weights", dest="name", action="append_const", const=self.weight_keys, default=[],
                             help="Write weights to file using default name.")
         
@@ -496,7 +495,8 @@ class Knocknet:
                 raise argparse.ArgumentTypeError("If given path(s), as many should be given as the name argument.")
         
         # use default suffix on variable names following the paths that were already given
-        self.args.path += [n + config.array_suffix for n in self.args.name[len(self.args.path):]]
+        # NOT INPLACE !!! that would change the parsers mutable [] and change the default value.
+        self.args.path = self.args.path + [n + config.array_suffix for n in self.args.name[len(self.args.path):]]
         
         # check the names given have extensions on them
         for i, name in enumerate(self.args.name):

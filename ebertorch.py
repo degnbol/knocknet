@@ -123,6 +123,8 @@ class Ebertorch(Knocknet):
                             help="The configuration to use: 1, 2, or 3.")
         parser.add_argument("-nonlin", "--nonlin", action="store_true",
                             help="Set flag to add tanh nonlin to B.")
+        parser.add_argument("-exp", "--exp", action="store_true",
+                            help="Set flag to add use exp on X.")
 
         return parser
 
@@ -345,10 +347,12 @@ class Ebertorch(Knocknet):
         reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
         self.parse_n_tf_pk()
         self.set_W()
-        self.model = model(self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg, self.args.remove_B_diag, self.args.positive_pk, self.args.conf, self.args.nonlin)
-        self.model_pred = model_pred(self.n_tf, self.n_pk, self.W, self.args.remove_B_diag)
+        self.model = model(self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg, 
+                           self.args.remove_B_diag, self.args.positive_pk, self.args.conf, self.args.nonlin)
+        self.model_pred = model_pred(self.n_tf, self.n_pk, self.W, self.args.remove_B_diag, self.args.conf, self.args.nonlin, self.args.exp)
         if "B" in self.arrays:
-            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg, self.args.remove_B_diag, self.args.positive_pk, self.args.conf, self.args.nonlin)
+            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, 
+                                   reg, self.args.remove_B_diag, self.args.positive_pk, self.args.conf, self.args.nonlin)
         
 
     def training_function(self):
@@ -584,19 +588,6 @@ def mask_PK(weight, mask):
     return weight
 
 
-def B_k(W, I_TF, I_PK, U_k, remove_diag=False):
-    """
-    For when we want to mask W and not just B
-    Get B from W where a knockout is present
-    :param W: shared variable 
-    :param I_TF: 
-    :param I_PK: 
-    :param U_k: diagonal matrix with ones except for knockouts
-    :return: U_k W I_TF (2I - U_k W I_PK)^-1
-    """
-    return B(U_k @ W, I_TF, I_PK, remove_diag)
-
-
 def B(W, I_TF, I_PK, remove_diag=False, conf=1, nonlin=False):
     """
     Get B from W
@@ -653,7 +644,7 @@ def Ue_k(x_k, B_k, c_k, U_k):
     return (tc.eye(B_k.shape[0]) - U_k @ B_k) @ x_k - c_k
 
 
-def UBX(X, W, I_TF, I_PK, ko, remove_diag=False, conf=1, nonlin=False):
+def UBX(X, W, I_TF, I_PK, ko, remove_diag=False, conf=1, nonlin=False, exp=False):
     """
     Get U_k @ B @ x for each (U_k,x) 
     :param X: columns of observations aka matrix
@@ -663,18 +654,20 @@ def UBX(X, W, I_TF, I_PK, ko, remove_diag=False, conf=1, nonlin=False):
     :param ko: 
     :return: 
     """
-    _BX = B(W, I_TF, I_PK, remove_diag, conf, nonlin) @ X
+    _B = B(W, I_TF, I_PK, remove_diag, conf, nonlin)
+    if exp: _BX = B @ tc.exp(X)
+    else: _BX = B @ X
     return U(ko) * _BX
 
 
-def UE(X, BX, ko):
+def UE(X, X_pred):
     """
     :param X: x_k column vectors aka X matrix
-    :param BX: 
-    :param ko: ko_k column vectors aka ko matrix 
+    :param X_pred: x_k column vectors aka X matrix
     :return: e_k error vectors aka E matrix
     """
-    return X - C(ko, X) - BX
+    # isolating E in the expression makes this
+    return X - X_pred
 
 
 def x_k(x_k, B, c_k, U_k, e=None):
@@ -720,7 +713,7 @@ def loss(diff_tensor, weight=None, tf_reg=0, pk_reg=0, reg=ar.l1, n_tf=None):
     return [l2 + regularization, l2]
 
 
-def model(n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=False, conf=1, nonlin=False):
+def model(n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=False, conf=1, nonlin=False, exp=False):
     
     def _model(ko, x):
         # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
@@ -730,17 +723,20 @@ def model(n_TF, n_PK, W, tf_reg, pk_reg, reg, remove_diag=False, positive_pk=Fal
         if positive_pk:
             # make sure PK->protein edges are positive
             _W = tc.cat((_W[:, :n_TF], torch.relu(_W[:, n_TF:])), dim=1)
-        _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag, conf, nonlin)
-        return loss(UE(x, _BX, ko), W, tf_reg, pk_reg, reg, n_TF)
+
+        _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag, conf, nonlin, exp)
+        X_pred = X(_BX, ko, x)
+            
+        return loss(UE(x, X_pred), W, tf_reg, pk_reg, reg, n_TF)
     
     return _model
 
 
-def model_pred(n_TF, n_PK, W, remove_diag=False):
+def model_pred(n_TF, n_PK, W, remove_diag=False, conf=1, nonlin=False, exp=False):
     
     def _model(ko, x):
         ko, x = torch.tensor(ko), torch.tensor(x)
-        _BX = UBX(x, W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag)
+        _BX = UBX(x, W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko, remove_diag, conf, nonlin, exp)
         return X(_BX, ko, x)
     
     return _model
