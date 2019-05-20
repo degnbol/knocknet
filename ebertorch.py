@@ -605,7 +605,9 @@ def B(W, I_TF, I_PK):
     I_PK = torch.tensor(I_PK)
     I = tc.eye(W.shape[0], I_PK.shape[1])
     _B = W @ I_TF @ torch.inv(I - W @ I_PK)
-    return torch.fill_diagonal(_B, 0)
+    # DON'T remove diagonal from B, it messes up performance for finding pk edges, 
+    # since some of them becomes impossible to change
+    return _B
 
 
 def C(ko, X):
