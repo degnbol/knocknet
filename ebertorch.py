@@ -437,8 +437,8 @@ class Ebertorch(Knocknet):
 
     def tfpk_function(self):
         for name in self.args.name:
-            self.args.array["tf_" + name] = self.args.array[name][:, :self.n_tf]
-            self.args.array["pk_" + name] = self.args.array[name][:, self.n_tf:]
+            self.arrays["tf_" + name] = self.arrays[name][:, :self.n_tf]
+            self.arrays["pk_" + name] = self.arrays[name][:, self.n_tf:]
         
 
     # methods
