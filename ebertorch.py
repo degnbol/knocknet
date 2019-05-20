@@ -46,7 +46,7 @@ class Ebertorch(Knocknet):
         menus = {"read-arrays": self.get_read_arrays_parser(), "init": self.get_initialize_parser(), 
                  "check": self.get_check_parser(), "define-network": self.get_define_network_parser(),
                  "train": self.get_training_parser(), "predict": self.get_prediction_parser(),
-                 "synth": self.get_synthesize_parser(), "B2W": self.get_B2W_parser()}
+                 "synth": self.get_synthesize_parser(), "B2W": self.get_B2W_parser(), "tfpk": self.get_tfpk_parser()}
         return {**menus, **super().get_menu_functions()}
     
     
@@ -186,6 +186,16 @@ class Ebertorch(Knocknet):
         argue2.epoch(parser)
         argue2.n_print_training(parser)
 
+        return parser
+
+
+    def get_tfpk_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+                                         description="Create a tf_* and pk_* subsection of an array, "
+                                                     "that is split so the first n_tf columns goes to tf_* array.")
+        parser.set_defaults(function=self.tfpk_function)
+        parser.add_argument("name", nargs="+", help="The name of the array(s) to split.")
+        
         return parser
 
     
@@ -423,6 +433,13 @@ class Ebertorch(Knocknet):
             self.arrays["training_B2W"] = pd.concat((self.arrays["training_B2W"], outputs))
         else:
             self.arrays["training_B2W"] = outputs
+
+
+    def tfpk_function(self):
+        for name in self.args.name:
+            self.args.array["tf_" + name] = self.args.array[name][:, :self.n_tf]
+            self.args.array["pk_" + name] = self.args.array[name][:, self.n_tf:]
+        
 
     # methods
     
