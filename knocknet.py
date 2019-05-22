@@ -153,7 +153,7 @@ class Knocknet:
         parser.add_argument("variable", nargs="*", 
                             help="the variable to change or variable(s) to view. Ignore this to view all.")
         set_group = parser.add_mutually_exclusive_group()
-        set_group.add_argument("value", required=False, help="the value to change the variable to.")
+        set_group.add_argument("value", nargs="?", help="the value to change the variable to.")
         set_group.add_argument("-reset", "--reset", action="Flag indicates that the variable is reset.")
         parser.set_defaults(function=self.config_function)
         return parser

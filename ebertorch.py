@@ -110,7 +110,7 @@ class Ebertorch(Knocknet):
                                          description="Set or get a field of the class.")
         parser.set_defaults(function=self.set_function)
         parser.add_argument("variable", help="Class field to get or set.")
-        parser.add_argument("value", required=False, help="Value to assign it.")
+        parser.add_argument("value", nargs="?", help="Value to assign it.")
         return parser
 
 
