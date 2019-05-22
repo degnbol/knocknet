@@ -195,6 +195,8 @@ class Ebertorch(Knocknet):
                                                      "that is split so the first n_tf columns goes to tf_* array.")
         parser.set_defaults(function=self.tfpk_function)
         parser.add_argument("name", nargs="+", help="The name of the array(s) to split.")
+        parser.add_argument("-n-tf", type=int)
+        parser.add_argument("-n-pk", type=int)
         
         return parser
 
@@ -436,13 +438,17 @@ class Ebertorch(Knocknet):
 
 
     def tfpk_function(self):
+        try: self.parse_n_tf_pk()
+        except argparse.ArgumentTypeError:
+            if self.n_tf is None:
+                raise argparse.ArgumentTypeError("n_tf could not be determined automatically")
+        
         for name in self.args.name:
             self.arrays["tf_" + name] = self.arrays[name][:, :self.n_tf]
             self.arrays["pk_" + name] = self.arrays[name][:, self.n_tf:]
         
 
     # methods
-    
     
     def parse_n_tf_pk(self):
         self.set_n_tf(self.args.n_tf)
@@ -521,6 +527,7 @@ class Ebertorch(Knocknet):
         :return: int
         """
         return panda.sum(self.get_mask())
+
 
 
 def I_TF(n_TF, n_PK):
