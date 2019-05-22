@@ -642,8 +642,7 @@ class Ebertorch(Knocknet):
         """
         return np.diag([0] * self.n_tf + [1] * self.n_pk + [0] * (self.get_n_gene() - self.n_tf - self.n_pk))
     
-    @staticmethod
-    def mask_TF(weight, mask):
+    def mask_TF(self, weight, mask):
         """
         Disallow connections in weight matrix based on TF mask.
         It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
@@ -656,8 +655,7 @@ class Ebertorch(Knocknet):
         weight[:mask.shape[0], :mask.shape[1]] = _weight
         return weight
     
-    @staticmethod
-    def mask_PK(weight, mask):
+    def mask_PK(self, weight, mask):
         """
         Disallow connections in weight matrix based on PK mask.
         It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
