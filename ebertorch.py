@@ -622,13 +622,9 @@ class Ebertorch(Knocknet):
         """
         return panda.sum(self.get_mask())
     
-    
-    
     def I_TF(self):
         """
         Assuming nodes are sorted to have TF and then PK we get I_TF which is the mask for TF rows.
-        :param n_TF: Number of TF
-        :param n_gene: Number of genes
         :return: array with ones in diagonal for each TF and zeros for each PK
         """
         return np.diag([1] * self.n_tf + [0] * (self.get_n_gene() - self.n_tf))
@@ -636,13 +632,12 @@ class Ebertorch(Knocknet):
     def I_PK(self):
         """
         Assuming nodes are sorted to have TF and then PK we get I_PK which is the mask for PK rows.
-        :param n_TF: Number of TF
-        :param n_PK: Number of PK
         :return: array with ones in diagonal for each PK and zeros for each TF
         """
         return np.diag([0] * self.n_tf + [1] * self.n_pk + [0] * (self.get_n_gene() - self.n_tf - self.n_pk))
     
-    def mask_TF(self, weight, mask):
+    @staticmethod
+    def mask_TF(weight, mask):
         """
         Disallow connections in weight matrix based on TF mask.
         It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
@@ -650,22 +645,29 @@ class Ebertorch(Knocknet):
         :param mask: Mask that is used to set values to zero.
         :return: weight matrix with some masked values set to zero.
         """
-        _weight = weight[:mask.shape[0], :mask.shape[1]]
+        assert mask.shape[0] == weight.shape[0], "the TF mask is not as tall as the weight is going to mask"
+        _weight = weight[:, :mask.shape[1]]
         _weight[~mask] = 0
-        weight[:mask.shape[0], :mask.shape[1]] = _weight
+        weight[:, :mask.shape[1]] = _weight
         return weight
     
-    def mask_PK(self, weight, mask):
+    @staticmethod
+    def mask_PK(weight, mask, n_tf=None):
         """
         Disallow connections in weight matrix based on PK mask.
         It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
+        It is not assumed that there is no weights after TF, PK.
         :param weight: matrix where some values will be set to zero
         :param mask: Mask that is used to set values to zero.
+        :param n_tf: Number of TFs. Used to find the starting column of the index that is masked.
+        If not given it is assumed that the masking happens at the rightmost part of the array. 
         :return: weight matrix with some masked values set to zero.
         """
-        _weight = weight[-mask.shape[0]:, -mask.shape[1]:]
+        assert mask.shape[0] == weight.shape[0], "the PK mask is not as tall as the weight is going to mask"
+        if n_tf is None: n_tf = weight.shape[1] - mask.shape[1]
+        _weight = weight[:, n_tf:n_tf+mask.shape[1]]
         _weight[~mask] = 0
-        weight[-mask.shape[0]:, -mask.shape[1]:] = _weight
+        weight[:, n_tf:n_tf+mask.shape[1]] = _weight
         return weight
     
     @staticmethod
