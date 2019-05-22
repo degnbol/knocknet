@@ -348,10 +348,10 @@ class Ebertorch(Knocknet):
         reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
         self.parse_n_tf_pk()
         self.set_W()
-        self.model = model(self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg)
-        self.model_pred = model_pred(self.n_tf, self.n_pk, self.W)
+        self.model = model(self.n_tf, self.n_pk, self.get_n_gene(), self.W, self.args.tf_reg, self.args.pk_reg, reg)
+        self.model_pred = model_pred(self.n_tf, self.n_pk, self.get_n_gene(), self.W)
         if "B" in self.arrays:
-            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.W, self.args.tf_reg, self.args.pk_reg, reg)
+            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.get_n_gene(), self.W, self.args.tf_reg, self.args.pk_reg, reg)
         
 
     def training_function(self):
@@ -367,7 +367,7 @@ class Ebertorch(Knocknet):
         self.arrays["weight"] = torch.toarray(self.W)
         # I don't want the remove diag arg here because it will be another input arg for the function. 
         # If you don't want diag, just imagine it is not there when viewing the B
-        _B = B(self.W, I_TF(self.n_tf, self.n_pk), I_PK(self.n_tf, self.n_pk))
+        _B = B(self.W, I_TF(self.n_tf, self.get_n_gene()), I_PK(self.n_tf, self.n_pk, self.get_n_gene()))
         self.arrays["B"] = torch.toarray(_B)
         
         # update current epoch for continued training
@@ -533,24 +533,24 @@ class Ebertorch(Knocknet):
 
 
 
-def I_TF(n_TF, n_PK):
+def I_TF(n_TF, n_gene):
     """
     Assuming nodes are sorted to have TF and then PK we get I_TF which is the mask for TF rows.
     :param n_TF: Number of TF
-    :param n_PK: Number of PK
+    :param n_gene: Number of genes
     :return: array with ones in diagonal for each TF and zeros for each PK
     """
-    return np.diag([1] * n_TF + [0] * n_PK)
+    return np.diag([1] * n_TF + [0] * (n_gene - n_TF))
     
 
-def I_PK(n_TF, n_PK):
+def I_PK(n_TF, n_PK, n_gene):
     """
     Assuming nodes are sorted to have TF and then PK we get I_PK which is the mask for PK rows.
     :param n_TF: Number of TF
     :param n_PK: Number of PK
     :return: array with ones in diagonal for each PK and zeros for each TF
     """
-    return np.diag([0] * n_TF + [1] * n_PK)
+    return np.diag([0] * n_TF + [1] * n_PK + [0] * (n_gene - n_TF - n_PK))
 
 
 def weight(n):
@@ -716,14 +716,14 @@ def loss(diff_tensor, weight=None, tf_reg=0, pk_reg=0, reg=ar.l1, n_tf=None):
     return [l2 + regularization, l2]
 
 
-def model(n_TF, n_PK, W, tf_reg, pk_reg, reg):
+def model(n_TF, n_PK, n_gene, W, tf_reg, pk_reg, reg):
     
     def _model(ko, x):
         # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
         ko, x = torch.tensor(ko), torch.tensor(x)
         # make sure diagonal is zero
         _W = torch.fill_diagonal(W, 0)
-        _BX = UBX(x, _W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko)
+        _BX = UBX(x, _W, I_TF(n_TF, n_gene), I_PK(n_TF, n_PK, n_gene), ko)
         X_pred = X(_BX, ko, x)
             
         return loss(UE(x, X_pred), W, tf_reg, pk_reg, reg, n_TF)
@@ -731,17 +731,17 @@ def model(n_TF, n_PK, W, tf_reg, pk_reg, reg):
     return _model
 
 
-def model_pred(n_TF, n_PK, W):
+def model_pred(n_TF, n_PK, n_gene, W):
     
     def _model(ko, x):
         ko, x = torch.tensor(ko), torch.tensor(x)
-        _BX = UBX(x, W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK), ko)
+        _BX = UBX(x, W, I_TF(n_TF, n_gene), I_PK(n_TF, n_PK, n_gene), ko)
         return X(_BX, ko, x)
     
     return _model
 
 
-def model_B(true_B, n_TF, n_PK, W, tf_reg, pk_reg, reg):
+def model_B(true_B, n_TF, n_PK, n_gene, W, tf_reg, pk_reg, reg):
     """
     B -> W
     Given B we can get a model that describes the error to minimize in order to get W.
@@ -757,7 +757,7 @@ def model_B(true_B, n_TF, n_PK, W, tf_reg, pk_reg, reg):
     def _model():
         # make sure diagonal is zero
         _W = torch.fill_diagonal(W, 0)
-        _B = B(_W, I_TF(n_TF, n_PK), I_PK(n_TF, n_PK))
+        _B = B(_W, I_TF(n_TF, n_gene), I_PK(n_TF, n_PK, n_gene))
         return loss(_B - true_B, W, tf_reg, pk_reg, reg, n_TF)
     
     return _model
