@@ -46,8 +46,9 @@ class Ebertorch(Knocknet):
         """
         menus = {"read-arrays": self.get_read_arrays_parser(), "init": self.get_initialize_parser(), 
                  "check": self.get_check_parser(), "define-network": self.get_define_network_parser(),
-                 "train": self.get_training_parser(), "predict": self.get_prediction_parser(),
-                 "synth": self.get_synthesize_parser(), "B2W": self.get_B2W_parser(), "tfpk": self.get_tfpk_parser()}
+                 "train": self.get_training_parser(), "predict": self.get_prediction_parser(), 
+                 "synth": self.get_synthesize_parser(), "B2W": self.get_B2W_parser(), "tfpk": self.get_tfpk_parser(),
+                 "set": self.get_set_parser(),}
         return {**menus, **super().get_menu_functions()}
     
     

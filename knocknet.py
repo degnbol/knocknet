@@ -149,9 +149,9 @@ class Knocknet:
 
 
     def get_config_parser(self):
-        parser = argparse.ArgumentParser(add_help=False, description="Get or set configuration value(s).")
-        parser.add_argument("variable", nargs="*", 
-                            help="the variable to change or variable(s) to view. Ignore this to view all.")
+        parser = argparse.ArgumentParser(add_help=False, description="Get or set configuration value.")
+        parser.add_argument("variable", nargs="?", 
+                            help="the variable to change or variable to view. Ignore this to view all.")
         set_group = parser.add_mutually_exclusive_group()
         set_group.add_argument("value", nargs="?", help="the value to change the variable to.")
         set_group.add_argument("-reset", "--reset", action="store_true", help="Flag indicates that the variable is reset.")
@@ -209,7 +209,7 @@ class Knocknet:
         parser = argparse.ArgumentParser(add_help=False, description="Delete array(s).")
         selection_group = parser.add_mutually_exclusive_group()
         # append to allow for inheritance where other args add arrays to this
-        selection_group.add_argument("name", nargs="+", action="append", help="Name of array(s) selected.")
+        selection_group.add_argument("name", nargs="*", default=[], action="append", help="Name of array(s) selected.")
         selection_group.add_argument("-a", "--all", action="store_true", help="Select all arrays.")
 
         parser.set_defaults(function=self.delete_function)
@@ -419,8 +419,9 @@ class Knocknet:
         :return: 
         """
         # if no variable is chosen, all are found and then reset
-        if not self.args.variable: self.args.variable = dir(config)
-        for variable in self.args.variable:
+        if not self.args.variable: variables = dir(config)
+        else: variables = [self.args.variable]
+        for variable in variables:
             # ignore builtins
             if not variable.startswith("__"):
                 try: setattr(config, variable, getattr(config, variable + "_default"))
@@ -432,8 +433,9 @@ class Knocknet:
 
     def _get_config(self):
         """Get the value of a variable. """
-        if not self.args.variable: self.args.variable = dir(config)
-        for variable in self.args.variable:
+        if not self.args.variable: variables = dir(config)
+        else: variables = [self.args.variable]
+        for variable in variables:
             # ignore builtins
             if not variable.startswith("__"):
                 attr = getattr(config, variable)
@@ -446,9 +448,9 @@ class Knocknet:
 
     def _set_config(self):
         """Get the value of a variable. """
-        if len(self.args.variable) != 1:
+        if not self.args.variable:
             raise argparse.ArgumentTypeError("Only one config can be set at a time.")
-        setattr(config, self.args.variable[0], eval(self.args.value))
+        setattr(config, self.args.variable, eval(self.args.value))
         self.update_menu_parser()
 
 
