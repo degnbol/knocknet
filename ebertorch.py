@@ -506,10 +506,13 @@ class Ebertorch(Knocknet):
         :return: int 
         """
         try: return self.arrays['gene'].shape[0]
-        except KeyError:
-            try: return self.arrays['ko'].shape[0]
-            except KeyError:
-                return self.arrays['B'].shape[0]
+        except KeyError: pass
+        try: return self.arrays['ko'].shape[0]
+        except KeyError: pass
+        try: return self.arrays['B'].shape[0]
+        except KeyError: pass
+        try: return self.arrays['edges'].shape[0]
+        except KeyError: return None
     
     
     def get_n_knockouts(self):
