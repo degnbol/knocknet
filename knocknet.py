@@ -72,7 +72,7 @@ class Knocknet:
     
     
     def get_commandline_functions(self):
-        return {"get": self.get_get_parser(), "cmd": self.get_command_parser()}
+        return {"config": self.get_config_parser(), "cmd": self.get_command_parser()}
     
     
     def get_menu_functions(self):
@@ -81,12 +81,11 @@ class Knocknet:
         :return: dict
         """
         return {"help": self.get_help_parser(), "quit": self.get_quit_parser(), "bash": self.get_bash_parser(), 
-                "python": self.get_python_parser(), "set": self.get_set_parser(), "reset": self.get_reset_parser(), 
-                "read": self.get_read_parser(), "write": self.get_write_parser(), "array": self.get_array_parser(), 
-                "info": self.get_info_parser(), "plot": self.get_plot_parser(), "imshow": self.get_imshow_parser(), 
-                "edge": self.get_edge_parser(), "node": self.get_node_parser(), "pcor": self.get_partial_correlation_parser(),
-                "eye": self.get_eye_parser(), "random": self.get_random_parser(), "rename": self.get_rename_parser(),
-                "auc": self.get_auc_parser(),}
+                "python": self.get_python_parser(), "read": self.get_read_parser(), "write": self.get_write_parser(), 
+                "array": self.get_array_parser(), "info": self.get_info_parser(), "plot": self.get_plot_parser(), 
+                "imshow": self.get_imshow_parser(), "edge": self.get_edge_parser(), "node": self.get_node_parser(), 
+                "pcor": self.get_partial_correlation_parser(), "eye": self.get_eye_parser(), "del": self.get_delete_parser(),
+                "random": self.get_random_parser(), "rename": self.get_rename_parser(), "auc": self.get_auc_parser(),}
 
 
     def get_menu_parser(self):
@@ -149,28 +148,14 @@ class Knocknet:
         return parser
 
 
-    def get_get_parser(self):
-        parser = argparse.ArgumentParser(add_help=False, description="Get a value of a variable.")
-        parser.add_argument("variable", nargs="*", help="the variable(s) to get. "
-                                                        "Ignore this argument to get all.")
-        parser.set_defaults(function=self.get_function)
-        return parser
-
-
-    def get_set_parser(self):
-        parser = argparse.ArgumentParser(add_help=False, description="Set a variable to a value.")
-        parser.add_argument("variable", help="the variable to change.")
-        parser.add_argument("value", help="the value to change it to.")
-        parser.set_defaults(function=self.set_function)
-        return parser
-
-
-    def get_reset_parser(self):
-        parser = argparse.ArgumentParser(add_help=False,
-                                         description="Reset all, some or one variable to its default value.")
-        parser.add_argument("variable", nargs="*", help="the setting(s) to reset. "
-                                                        "Ignore this argument to reset all.")
-        parser.set_defaults(function=self.reset_function)
+    def get_config_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Get or set configuration value(s).")
+        parser.add_argument("variable", nargs="*", 
+                            help="the variable to change or variable(s) to view. Ignore this to view all.")
+        set_group = parser.add_mutually_exclusive_group()
+        set_group.add_argument("value", required=False, help="the value to change the variable to.")
+        set_group.add_argument("-reset", "--reset", action="Flag indicates that the variable is reset.")
+        parser.set_defaults(function=self.config_function)
         return parser
 
 
@@ -215,9 +200,19 @@ class Knocknet:
         # append to allow for inheritance where other args add arrays to this
         selection_group.add_argument("name", nargs="*", default=[], action="append", help="Name of array(s) selected.")
         selection_group.add_argument("-a", "--all", action="store_true", help="Select all arrays.")
-        parser.add_argument("-reset", "--reset", action="store_true", help="Flag to delete selected array(s).")
         
         parser.set_defaults(function=self.array_function)
+        return parser
+
+
+    def get_delete_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, description="Delete array(s).")
+        selection_group = parser.add_mutually_exclusive_group()
+        # append to allow for inheritance where other args add arrays to this
+        selection_group.add_argument("name", nargs="+", action="append", help="Name of array(s) selected.")
+        selection_group.add_argument("-a", "--all", action="store_true", help="Select all arrays.")
+
+        parser.set_defaults(function=self.delete_function)
         return parser
 
     
@@ -412,27 +407,13 @@ class Knocknet:
             for key in self.arrays: self.arrays[key] = local[key]
 
 
-    def get_function(self):
-        """Get the value of a variable. """
-        if not self.args.variable: self.args.variable = dir(config)
-        for variable in self.args.variable:
-            # ignore builtins
-            if not variable.startswith("__"):
-                attr = getattr(config, variable)
-                value = str(attr)
-                # ignore classes, modules, function, etc.
-                if not (value.startswith("<") and value.endswith(">")):
-                    if isinstance(attr, str): value = '"' + value + '"'
-                    print(variable, "=", value)
+    def config_function(self):
+        if self.args.reset: self._reset_config()
+        elif self.args.value is None: self._get_config()
+        else: self._set_config()
 
 
-    def set_function(self):
-        """Get the value of a variable. """
-        setattr(config, self.args.variable, eval(self.args.value))
-        self.update_menu_parser()
-
-
-    def reset_function(self):
+    def _reset_config(self):
         """
         Reset one, some or all settings.
         :return: 
@@ -446,6 +427,28 @@ class Knocknet:
                 # if there is no default value found we ignore it
                 except AttributeError: pass
 
+        self.update_menu_parser()
+
+
+    def _get_config(self):
+        """Get the value of a variable. """
+        if not self.args.variable: self.args.variable = dir(config)
+        for variable in self.args.variable:
+            # ignore builtins
+            if not variable.startswith("__"):
+                attr = getattr(config, variable)
+                value = str(attr)
+                # ignore classes, modules, function, etc.
+                if not (value.startswith("<") and value.endswith(">")):
+                    if isinstance(attr, str): value = '"' + value + '"'
+                    print(variable, "=", value)
+
+
+    def _set_config(self):
+        """Get the value of a variable. """
+        if len(self.args.variable) != 1:
+            raise argparse.ArgumentTypeError("Only one config can be set at a time.")
+        setattr(config, self.args.variable[0], eval(self.args.value))
         self.update_menu_parser()
 
 
@@ -525,9 +528,6 @@ class Knocknet:
         if len(self.args.name) == 0:
             return print("arrays:", list(self.arrays.keys()))
         
-        if self.args.reset:
-            return self.remove_arrays(self.args.name)
-        
         for name in self.args.name:
             try: array = self.arrays[name]
             except KeyError:
@@ -549,19 +549,16 @@ class Knocknet:
             if self.args.verbose: print(de.color_array(array))
 
 
-    def remove_arrays(self, keys=None):
-        """
-        Remove array(s) from memory
-        :param keys: ignore or use [] to remove all arrays
-        :return: 
-        """
-        if not keys:
+    def delete_function(self):
+        """ Show info for array(s) or delete them depending on arguments. """
+        if self.args.all:
             self.arrays = {}
-            if self.args.verbose: print("all arrays removed from memory")
+            io.log.info("all arrays removed from memory")
         else:
-            for key in keys:
+            self.args.name = co.unjag_list(self.args.name)
+            for key in self.args.name:
                 del self.arrays[key]
-                if self.args.verbose: print("array %s removed from memory" % key)
+                io.log.info("array {} removed from memory".format(key))
     
     
     def info_function(self):

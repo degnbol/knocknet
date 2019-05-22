@@ -6,7 +6,7 @@ import pandas as pd
 import torch as tc
 from utilities import argument_parsing as argue2
 from degnlib.degnutil import (array_util as ar, read_write as rw, argument_parsing as argue, input_output as io,
-                              pandas_util as panda, torch_util as torch)
+                              pandas_util as panda, torch_util as torch, string_util as st)
 import configurations as config
 from knocknet import Knocknet, main
 import logging
@@ -25,6 +25,7 @@ class Ebertorch(Knocknet):
         super().__init__()
         # W is the shared variable version of self.arrays['weight']
         self.W, self.n_pk, self.n_tf, self.model, self.model_pred, self.model_B = [None for _ in range(6)]
+        self.Wdiag, self.Bdiag = True, False
     
     
     # argparse
@@ -101,6 +102,15 @@ class Ebertorch(Knocknet):
                                          description="Check arrays (weights), are masks working?")
         parser.set_defaults(function=self.check_weights_function)
 
+        return parser
+
+
+    def get_set_parser(self):
+        parser = argparse.ArgumentParser(add_help=False, formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+                                         description="Set or get a field of the class.")
+        parser.set_defaults(function=self.set_function)
+        parser.add_argument("variable", help="Class field to get or set.")
+        parser.add_argument("value", required=False, help="Value to assign it.")
         return parser
 
 
@@ -244,6 +254,14 @@ class Ebertorch(Knocknet):
         self.write_function()
     
     
+    def set_function(self):
+        if self.args.value:
+            value = st.parse(self.args.value)
+            setattr(self, self.args.variable, value)
+        else:
+            print(getattr(self, self.args.variable))
+    
+    
     def read_arrays_function(self):
         """
         Read matrices if a path is given in parsed arguments.
@@ -300,10 +318,10 @@ class Ebertorch(Knocknet):
             weight = mask(weight, self.arrays["mask"])
             io.log.info("mask applied")
         if "TF_mask" in self.arrays:
-            weight = mask_TF(weight, self.arrays["TF_mask"])
+            weight = self.mask_TF(weight, self.arrays["TF_mask"])
             io.log.info("TF mask applied")
         if "PK_mask" in self.arrays:
-            weight = mask_TF(weight, self.arrays["PK_mask"])
+            weight = self.mask_PK(weight, self.arrays["PK_mask"])
             io.log.info("PK mask applied")
         return weight
     
@@ -348,10 +366,10 @@ class Ebertorch(Knocknet):
         reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
         self.parse_n_tf_pk()
         self.set_W()
-        self.model = model(self.n_tf, self.n_pk, self.get_n_gene(), self.W, self.args.tf_reg, self.args.pk_reg, reg)
-        self.model_pred = model_pred(self.n_tf, self.n_pk, self.get_n_gene(), self.W)
+        self.model = self.get_model(self.W, self.args.tf_reg, self.args.pk_reg, reg)
+        self.model_pred = self.get_model_pred(self.W)
         if "B" in self.arrays:
-            self.model_B = model_B(self.arrays['B'], self.n_tf, self.n_pk, self.get_n_gene(), self.W, self.args.tf_reg, self.args.pk_reg, reg)
+            self.model_B = self.get_model_B(self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, reg)
         
 
     def training_function(self):
@@ -367,7 +385,7 @@ class Ebertorch(Knocknet):
         self.arrays["weight"] = torch.toarray(self.W)
         # I don't want the remove diag arg here because it will be another input arg for the function. 
         # If you don't want diag, just imagine it is not there when viewing the B
-        _B = B(self.W, I_TF(self.n_tf, self.get_n_gene()), I_PK(self.n_tf, self.n_pk, self.get_n_gene()))
+        _B = self.B(self.W, self.I_TF(), self.I_PK())
         self.arrays["B"] = torch.toarray(_B)
         
         # update current epoch for continued training
@@ -462,7 +480,78 @@ class Ebertorch(Knocknet):
             try: self.n_pk = self.arrays["pk_ko"].shape[0]
             except KeyError:
                 raise argparse.ArgumentTypeError("n_pk could not be determined")
-    
+
+    def B(self, W, I_TF, I_PK):
+        """
+        Get B from W
+        :param W: shared variable 
+        :param I_TF: 
+        :param I_PK: 
+        :return: W I_TF (2I - W I_PK)^-1
+        :return: W I_TF (2I - 1/2 W I_PK W)^-1
+        """
+        I_TF = torch.tensor(I_TF)
+        I_PK = torch.tensor(I_PK)
+        I = tc.eye(W.shape[0], I_PK.shape[1])
+        _B = W @ I_TF @ torch.inv(I - W @ I_PK)
+        if self.Bdiag: _B = torch.fill_diagonal(_B, 0)
+        return _B
+
+    def UBX(self, X, W, I_TF, I_PK, ko):
+        """
+        Get U_k @ B @ x for each (U_k,x) 
+        :param X: columns of observations aka matrix
+        :param W: trainable weights
+        :param I_TF: 
+        :param I_PK: 
+        :param ko: 
+        :return: 
+        """
+        _BX = self.B(W, I_TF, I_PK) @ X
+        return self.U(ko) * _BX
+
+    def get_model(self, W, tf_reg, pk_reg, reg):
+
+        def _model(ko, x):
+            # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
+            ko, x = torch.tensor(ko), torch.tensor(x)
+            # make sure diagonal is zero
+            _W = torch.fill_diagonal(W, 0)
+            _BX = self.UBX(x, _W, self.I_TF(), self.I_PK(), ko)
+            X_pred = self.X(_BX, ko, x)
+
+            return loss(self.UE(x, X_pred), W, tf_reg, pk_reg, reg, self.n_tf)
+
+        return _model
+
+    def get_model_pred(self, W):
+
+        def _model(ko, x):
+            ko, x = torch.tensor(ko), torch.tensor(x)
+            _BX = self.UBX(x, W, self.I_TF(), self.I_PK(), ko)
+            return self.X(_BX, ko, x)
+
+        return _model
+
+    def get_model_B(self, true_B, W, tf_reg, pk_reg, reg):
+        """
+        B -> W
+        Given B we can get a model that describes the error to minimize in order to get W.
+        :param true_B: a B matrix 
+        :param W: torch trainable tensor
+        :param reg: 
+        :return: 
+        """
+        true_B = torch.tensor(true_B)
+
+        def _model():
+            if self.Wdiag: _W = torch.fill_diagonal(W, 0)
+            else: _W = W
+            _B = self.B(_W, self.I_TF(), self.I_PK())
+            return loss(_B - true_B, W, tf_reg, pk_reg, reg, self.n_tf)
+
+        return _model
+
     # setters
     
     def set_n_pk(self, val):
@@ -530,27 +619,85 @@ class Ebertorch(Knocknet):
         :return: int
         """
         return panda.sum(self.get_mask())
-
-
-
-def I_TF(n_TF, n_gene):
-    """
-    Assuming nodes are sorted to have TF and then PK we get I_TF which is the mask for TF rows.
-    :param n_TF: Number of TF
-    :param n_gene: Number of genes
-    :return: array with ones in diagonal for each TF and zeros for each PK
-    """
-    return np.diag([1] * n_TF + [0] * (n_gene - n_TF))
     
+    
+    
+    def I_TF(self):
+        """
+        Assuming nodes are sorted to have TF and then PK we get I_TF which is the mask for TF rows.
+        :param n_TF: Number of TF
+        :param n_gene: Number of genes
+        :return: array with ones in diagonal for each TF and zeros for each PK
+        """
+        return np.diag([1] * self.n_tf + [0] * (self.get_n_gene() - self.n_tf))
+        
+    def I_PK(self):
+        """
+        Assuming nodes are sorted to have TF and then PK we get I_PK which is the mask for PK rows.
+        :param n_TF: Number of TF
+        :param n_PK: Number of PK
+        :return: array with ones in diagonal for each PK and zeros for each TF
+        """
+        return np.diag([0] * self.n_tf + [1] * self.n_pk + [0] * (self.get_n_gene() - self.n_tf - self.n_pk))
+    
+    @staticmethod
+    def mask_TF(weight, mask):
+        """
+        Disallow connections in weight matrix based on TF mask.
+        It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
+        :param weight: matrix where some values will be set to zero
+        :param mask: Mask that is used to set values to zero.
+        :return: weight matrix with some masked values set to zero.
+        """
+        _weight = weight[:mask.shape[0], :mask.shape[1]]
+        _weight[~mask] = 0
+        weight[:mask.shape[0], :mask.shape[1]] = _weight
+        return weight
+    
+    @staticmethod
+    def mask_PK(weight, mask):
+        """
+        Disallow connections in weight matrix based on PK mask.
+        It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
+        :param weight: matrix where some values will be set to zero
+        :param mask: Mask that is used to set values to zero.
+        :return: weight matrix with some masked values set to zero.
+        """
+        _weight = weight[-mask.shape[0]:, -mask.shape[1]:]
+        _weight[~mask] = 0
+        weight[-mask.shape[0]:, -mask.shape[1]:] = _weight
+        return weight
+    
+    @staticmethod
+    def U(ko):
+        """
+        :param ko: 
+        :return: matrix U where each column is the U_k, so no longer the diag matrix as in lit. 
+        """
+        return 1 - ko
+    
+    @staticmethod
+    def UE(X, X_pred):
+        """
+        :param X: x_k column vectors aka X matrix
+        :param X_pred: x_k column vectors aka X matrix
+        :return: e_k error vectors aka E matrix
+        """
+        # isolating E in the expression makes this
+        return X - X_pred
+    
+    @staticmethod
+    def X(BX, ko, X):
+        """
+        Get a prediction/next time step of gene expression x using gene expression x.
+        :param BX: 
+        :param ko: 
+        :return: 
+        """
+        # X is gene measurements, ko masks for the knockouts
+        C = X * ko
+        return BX + C
 
-def I_PK(n_TF, n_PK, n_gene):
-    """
-    Assuming nodes are sorted to have TF and then PK we get I_PK which is the mask for PK rows.
-    :param n_TF: Number of TF
-    :param n_PK: Number of PK
-    :return: array with ones in diagonal for each PK and zeros for each TF
-    """
-    return np.diag([0] * n_TF + [1] * n_PK + [0] * (n_gene - n_TF - n_PK))
 
 
 def weight(n):
@@ -574,130 +721,6 @@ def mask(array, mask=None):
     return array
 
 
-def mask_TF(weight, mask):
-    """
-    Disallow connections in weight matrix based on TF mask.
-    It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
-    :param weight: matrix where some values will be set to zero
-    :param mask: Mask that is used to set values to zero.
-    :return: weight matrix with some masked values set to zero.
-    """
-    _weight = weight[:mask.shape[0], :mask.shape[1]]
-    _weight[~mask] = 0
-    weight[:mask.shape[0], :mask.shape[1]] = _weight
-    return weight
-
-
-def mask_PK(weight, mask):
-    """
-    Disallow connections in weight matrix based on PK mask.
-    It is assumed that values in weight matrix is ordered with TF first and PK thereafter (along axis 1).
-    :param weight: matrix where some values will be set to zero
-    :param mask: Mask that is used to set values to zero.
-    :return: weight matrix with some masked values set to zero.
-    """
-    _weight = weight[-mask.shape[0]:, -mask.shape[1]:]
-    _weight[~mask] = 0
-    weight[-mask.shape[0]:, -mask.shape[1]:] = _weight
-    return weight
-
-
-def B(W, I_TF, I_PK):
-    """
-    Get B from W
-    :param W: shared variable 
-    :param I_TF: 
-    :param I_PK: 
-    :return: W I_TF (2I - W I_PK)^-1
-    :return: W I_TF (2I - 1/2 W I_PK W)^-1
-    """
-    I_TF = torch.tensor(I_TF)
-    I_PK = torch.tensor(I_PK)
-    I = tc.eye(W.shape[0], I_PK.shape[1])
-    _B = W @ I_TF @ torch.inv(I - W @ I_PK)
-    # DON'T remove diagonal from B, it messes up performance for finding pk edges, 
-    # since some of them becomes impossible to change
-    return _B
-
-
-def C(ko, X):
-    # X is gene measurements, ko masks for the knockouts
-    return X * ko
-
-
-def U_k(ko_k):
-    return tc.diag(1 - ko_k)
-
-
-def U(ko):
-    """
-    :param ko: 
-    :return: matrix U where each column is the U_k, so no longer the diag matrix as in lit. 
-    """
-    return 1 - ko
-
-
-def Ue_k(x_k, B_k, c_k, U_k):
-    """
-    Get the error for a single experiment
-    :param x_k: 
-    :param B_k: 
-    :param c_k: 
-    :param U_k: 
-    :return: 
-    """
-    return (tc.eye(B_k.shape[0]) - U_k @ B_k) @ x_k - c_k
-
-
-def UBX(X, W, I_TF, I_PK, ko):
-    """
-    Get U_k @ B @ x for each (U_k,x) 
-    :param X: columns of observations aka matrix
-    :param W: trainable weights
-    :param I_TF: 
-    :param I_PK: 
-    :param ko: 
-    :return: 
-    """
-    _BX = B(W, I_TF, I_PK) @ X
-    return U(ko) * _BX
-
-
-def UE(X, X_pred):
-    """
-    :param X: x_k column vectors aka X matrix
-    :param X_pred: x_k column vectors aka X matrix
-    :return: e_k error vectors aka E matrix
-    """
-    # isolating E in the expression makes this
-    return X - X_pred
-
-
-def x_k(x_k, B, c_k, U_k, e=None):
-    """
-    Get a prediction/next time step of gene expression x using gene expression x.
-    :param x_k: node values
-    :param B: edge matrix for direct effects
-    :param c_k: intervention vector with the knockout value(s)
-    :param U_k: mask matrix that removes effects onto genes that are knocked out
-    :param e: optional error vector describing the general offset in data due to latent unknown variables and confounders.
-    If it is used it should be the same e_k for all k.
-    :return: x_k prediction that ideally should be the same as the given x_k
-    """
-    out = U_k @ B @ x_k + c_k
-    if e is None: return out
-    return out + U_k @ e
-
-
-def X(BX, ko, X):
-    """
-    Get a prediction/next time step of gene expression x using gene expression x.
-    :param BX: 
-    :param ko: 
-    :return: 
-    """
-    return BX + C(ko, X)
-
 
 def loss(diff_tensor, weight=None, tf_reg=0, pk_reg=0, reg=ar.l1, n_tf=None):
     """
@@ -714,53 +737,6 @@ def loss(diff_tensor, weight=None, tf_reg=0, pk_reg=0, reg=ar.l1, n_tf=None):
     if not tf_reg and not pk_reg or weight is None: return [l2, l2]
     regularization = tf_reg * reg(weight[:, :n_tf]) + pk_reg * reg(weight[:, n_tf:])
     return [l2 + regularization, l2]
-
-
-def model(n_TF, n_PK, n_gene, W, tf_reg, pk_reg, reg):
-    
-    def _model(ko, x):
-        # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
-        ko, x = torch.tensor(ko), torch.tensor(x)
-        # make sure diagonal is zero
-        _W = torch.fill_diagonal(W, 0)
-        _BX = UBX(x, _W, I_TF(n_TF, n_gene), I_PK(n_TF, n_PK, n_gene), ko)
-        X_pred = X(_BX, ko, x)
-            
-        return loss(UE(x, X_pred), W, tf_reg, pk_reg, reg, n_TF)
-    
-    return _model
-
-
-def model_pred(n_TF, n_PK, n_gene, W):
-    
-    def _model(ko, x):
-        ko, x = torch.tensor(ko), torch.tensor(x)
-        _BX = UBX(x, W, I_TF(n_TF, n_gene), I_PK(n_TF, n_PK, n_gene), ko)
-        return X(_BX, ko, x)
-    
-    return _model
-
-
-def model_B(true_B, n_TF, n_PK, n_gene, W, tf_reg, pk_reg, reg):
-    """
-    B -> W
-    Given B we can get a model that describes the error to minimize in order to get W.
-    :param true_B: a B matrix 
-    :param n_TF: number of TFs
-    :param n_PK: number of PKs
-    :param W: torch trainable tensor
-    :param reg: 
-    :return: 
-    """
-    true_B = torch.tensor(true_B)
-    
-    def _model():
-        # make sure diagonal is zero
-        _W = torch.fill_diagonal(W, 0)
-        _B = B(_W, I_TF(n_TF, n_gene), I_PK(n_TF, n_PK, n_gene))
-        return loss(_B - true_B, W, tf_reg, pk_reg, reg, n_TF)
-    
-    return _model
 
 
 
