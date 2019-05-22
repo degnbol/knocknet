@@ -313,8 +313,9 @@ class Ebertorch(Knocknet):
         # make mask matrix if not already loaded.
         # the masks work by being the starting point of the weights, 
         # the zero values cannot be trained since there is no gradient for a value of zero.
-        weight = mask(weight)
-        io.log.info("self connections removed (diagonal of weight matrix)")
+        if self.Wdiag:
+            weight = mask(weight)
+            io.log.info("self connections removed (diagonal of weight matrix)")
         if "mask" in self.arrays:
             weight = mask(weight, self.arrays["mask"])
             io.log.info("mask applied")
