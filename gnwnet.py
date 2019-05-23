@@ -33,7 +33,7 @@ class Gnwnet(Ebertorch):
         adjacency = self.arrays[self.args.adjacency].astype(float)
         adjacency = gnw.sign_adjacency(adjacency, self.args.n_pk)
         # make PK edges from 0.5 to 1.0
-        adjacency[:, -self.args.n_pk:] *= np.random.uniform(0.5, 1, (adjacency.shape[0], self.args.n_pk))
+        # adjacency[:, -self.args.n_pk:] *= np.random.uniform(0.5, 1, (adjacency.shape[0], self.args.n_pk))
         knockout = self.arrays["ko"] if "ko" in self.arrays else None
         self.arrays["edges"], self.arrays["gene"] = gnw.synthesize(adjacency, self.args.n_pk, knockout)
         io.log.debug("we fill the diag of edges with zeros since self edges are not considered.")
