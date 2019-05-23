@@ -18,7 +18,7 @@ class Ebertorch(Knocknet):
     
     # static and constant
     weight_keys = ['weight']
-    mask_keys = ['mask']
+    mask_keys = ['mask', 'tf_reg_mask', 'pk_reg_mask']
     data_keys = ['ko', 'gene', 'tf_ko', 'pk_ko']
     
     
@@ -366,13 +366,18 @@ class Ebertorch(Knocknet):
 
 
     def define_network_function(self):
-        reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
         self.parse_n_tf_pk()
+        
         self.set_W()
-        self.model = self.get_model(self.W, self.args.tf_reg, self.args.pk_reg, reg)
+        tf_reg_mask = self.arrays.get("tf_reg_mask", None)
+        pk_reg_mask = self.arrays.get("pk_reg_mask", None)
+        reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
+        
+        self.model = self.get_model(self.W, self.args.tf_reg, self.args.pk_reg, tf_reg_mask, pk_reg_mask, reg)
         self.model_pred = self.get_model_pred(self.W)
         if "B" in self.arrays:
-            self.model_B = self.get_model_B(self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, reg)
+            self.model_B = self.get_model_B(
+                self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, tf_reg_mask, pk_reg_mask, reg)
         
 
     def training_function(self):
@@ -537,17 +542,18 @@ class Ebertorch(Knocknet):
         _BX = self.B(W, I_TF, I_PK) @ X
         return self.U(ko) * _BX
 
-    def get_model(self, W, tf_reg, pk_reg, reg):
+    def get_model(self, W, tf_reg, pk_reg, tf_reg_mask, pk_reg_mask, reg):
 
         def _model(ko, x):
             # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
             ko, x = torch.tensor(ko), torch.tensor(x)
             # make sure diagonal is zero
-            _W = torch.fill_diagonal(W, 0)
+            if self.Wdiag: _W = torch.fill_diagonal(W, 0)
+            else: _W = W
             _BX = self.UBX(x, _W, self.I_TF(), self.I_PK(), ko)
             X_pred = self.X(_BX, ko, x)
 
-            return loss(self.UE(x, X_pred), W, tf_reg, pk_reg, reg, self.n_tf)
+            return loss(self.UE(x, X_pred), self.n_tf, self.n_pk, W, tf_reg, pk_reg, tf_reg_mask, pk_reg_mask, reg)
 
         return _model
 
@@ -560,7 +566,7 @@ class Ebertorch(Knocknet):
 
         return _model
 
-    def get_model_B(self, true_B, W, tf_reg, pk_reg, reg):
+    def get_model_B(self, true_B, W, tf_reg, pk_reg, tf_reg_mask, pk_reg_mask, reg):
         """
         B -> W
         Given B we can get a model that describes the error to minimize in order to get W.
@@ -575,7 +581,7 @@ class Ebertorch(Knocknet):
             if self.Wdiag: _W = torch.fill_diagonal(W, 0)
             else: _W = W
             _B = self.B(_W, self.I_TF(), self.I_PK())
-            return loss(_B - true_B, W, tf_reg, pk_reg, reg, self.n_tf)
+            return loss(_B - true_B, self.n_tf, self.n_pk, W, tf_reg, pk_reg, tf_reg_mask, pk_reg_mask, reg)
 
         return _model
 
@@ -749,21 +755,26 @@ def mask(array, mask=None):
 
 
 
-def loss(diff_tensor, weight=None, tf_reg=0, pk_reg=0, reg=ar.l1, n_tf=None):
+def loss(diff_tensor, n_tf, n_pk, weight=None, tf_reg=0, pk_reg=0, tf_reg_mask=None, pk_reg_mask=None, reg=ar.l1):
     """
     Get loss with optional l-norm 1 included
     :param diff_tensor: error column vectors aka matrix. prediction minus target.
+    :param n_tf: 
+    :param n_pk: 
     :param weight: matrix describing weights which can be used for regularization
     :param tf_reg, pk_reg: coefficient (often called lambda) used on regularization
+    :param tf_reg_mask, pk_reg_mask: arrays with float values for the amount of regularization applied to each edge.
+    A value of 1 is default. 0 is no regularization so should be used if we expect there to be an edge. 
+    The value can also be larger than 1 if we are convinced there should be no edge there.
     :param reg: regularization function, default is l1-norm
-    :param n_tf: 
     :return: list of losses, either [l2-norm, l2-norm] or [l2-norm + regularization, l2-norm]
     """
-    if n_tf is None: n_tf = weight.shape[1]
     l2 = ar.l2(diff_tensor)
     if not tf_reg and not pk_reg or weight is None: return [l2, l2]
-    regularization = tf_reg * reg(weight[:, :n_tf]) + pk_reg * reg(weight[:, n_tf:])
-    return [l2 + regularization, l2]
+    tf_weight, pk_weight = weight[:, :n_tf], weight[:, n_tf:n_tf+n_pk]
+    tf_regularization = tf_reg * reg(tf_weight) if tf_reg_mask is None else tf_reg * reg(tf_weight * tf_reg_mask)
+    pk_regularization = pk_reg * reg(pk_weight) if pk_reg_mask is None else pk_reg * reg(pk_weight * pk_reg_mask)
+    return [l2 + tf_regularization + pk_regularization, l2]
 
 
 
