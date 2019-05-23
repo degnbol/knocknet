@@ -385,10 +385,14 @@ class Ebertorch(Knocknet):
         inputs = self.arrays['ko'], self.arrays['gene']
         optimizer = torch.parse_optim(self.args.gradient_descent)([self.W])
         
-        def aps():
-            self.arrays["weight"] = torch.toarray(self.W)
-            tf_ap, pk_ap = self.ap_abs()
-            return {"TFAP": tf_ap, "PKAP": pk_ap}
+        # print average precision if we know the ground truth edges
+        if "edges" in self.arrays:
+            def aps():
+                self.arrays["weight"] = torch.toarray(self.W)
+                tf_ap, pk_ap = self.ap_abs()
+                return {"TFAP": tf_ap, "PKAP": pk_ap}
+        else:
+            aps = None
         
         outputs = torch.train_batch(
             self.model, inputs, optimizer, self.args.epochs, self.args.batch_size, self.args.prints, config.epoch, aps)
