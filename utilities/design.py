@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import colorsys
 import configurations as config
-from degnlib.degnutil import array_util as ar, string_util as st, math_util as ma, input_output as io
+from degnlib.degnutil import pandas_util as panda, string_util as st, math_util as ma, input_output as io
 from colorama import init, Fore, Back, Style
 init()
 
@@ -145,12 +145,12 @@ def color_pdarray(array):
     # use ... if array is too big
     if array.shape[1] > max_cells_hori:
         half = int((max_cells_hori - 1) / 2)
-        array = ar.remove_column_index(array, range(half, array.shape[1]-half))
-        array = ar.insert_column(array, half, "..", "...")
+        array = panda.remove_column_index(array, range(half, array.shape[1]-half))
+        array = panda.insert_column(array, half, "..", "...")
     if array.shape[0] > max_cells_vert:
         half = int((max_cells_vert - 1) / 2)
-        array = ar.remove_row_index(array, range(half, array.shape[0]-half))
-        array = ar.insert_row(array, half, "..", "...")
+        array = panda.remove_row_index(array, range(half, array.shape[0]-half))
+        array = panda.insert_row(array, half, "..", "...")
     
     index = ["{:<{w}}".format(ind, w=index_width) for ind in array.index]
     header = ["{:>{w}}".format(h, w=cell_width) for h in array.columns]

@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch as tc
+from sklearn.metrics import average_precision_score
 from utilities import argument_parsing as argue2
 from degnlib.degnutil import (array_util as ar, read_write as rw, argument_parsing as argue, input_output as io,
                               pandas_util as panda, torch_util as torch, string_util as st)
@@ -383,7 +384,14 @@ class Ebertorch(Knocknet):
 
         inputs = self.arrays['ko'], self.arrays['gene']
         optimizer = torch.parse_optim(self.args.gradient_descent)([self.W])
-        outputs = torch.train_batch(self.model, inputs, optimizer, self.args.epochs, self.args.batch_size, self.args.prints, config.epoch)
+        
+        def aps():
+            self.arrays["weight"] = torch.toarray(self.W)
+            tf_ap, pk_ap = self.ap_abs()
+            return {"TFAP": tf_ap, "PKAP": pk_ap}
+        
+        outputs = torch.train_batch(
+            self.model, inputs, optimizer, self.args.epochs, self.args.batch_size, self.args.prints, config.epoch, aps)
         self.arrays["weight"] = torch.toarray(self.W)
         # I don't want the remove diag arg here because it will be another input arg for the function. 
         # If you don't want diag, just imagine it is not there when viewing the B
@@ -469,6 +477,19 @@ class Ebertorch(Knocknet):
         
 
     # methods
+    
+    def ap_abs(self):
+        """
+        Get average precision score for TF and PK separately.
+        It is for abs values so it is performance of finding an edge regardless of edge sign.
+        :return: float, float
+        """
+        tf_edges = self.arrays['edges'][:, :self.n_tf].ravel() != 0
+        pk_edges = self.arrays['edges'][:, self.n_tf:self.n_tf + self.n_pk].ravel() != 0
+        tf_weight = abs(self.arrays['weight'][:, :self.n_tf].ravel())
+        pk_weight = abs(self.arrays['weight'][:, self.n_tf:self.n_tf + self.n_pk].ravel())
+        return average_precision_score(tf_edges, tf_weight), average_precision_score(pk_edges, pk_weight)
+    
     
     def parse_n_tf_pk(self):
         self.set_n_tf(self.args.n_tf)

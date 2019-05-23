@@ -115,8 +115,6 @@ class Knocknet:
 
     def get_quit_parser(self):
         parser = argparse.ArgumentParser(add_help=False, description="Quit the program with a warning prompt.")
-        argue.force(parser)
-        argue.yes(parser)
         parser.set_defaults(function=self.quit_function)
         return parser
 
@@ -346,8 +344,8 @@ class Knocknet:
         Code to run if quitting menu is chosen.
         :return: False if quitting, True otherwise
         """
-        if self.args.force or self.args.yes: return False
-        return not io.confirm("Quit program (y/n)? ")
+        return False
+        # return not io.confirm("Quit program (y/n)? ")
 
 
     def command_function(self):
