@@ -762,7 +762,7 @@ def loss(diff_tensor, n_tf, n_pk, weight=None, tf_reg=0, pk_reg=0, reg_mask=None
     :param n_pk: 
     :param weight: matrix describing weights which can be used for regularization
     :param tf_reg, pk_reg: coefficient (often called lambda) used on regularization
-    :param tf_reg_mask, pk_reg_mask: arrays with float values for the amount of regularization applied to each edge.
+    :param reg_mask: arrays with float values for the amount of regularization applied to each edge.
     A value of 1 is default. 0 is no regularization so should be used if we expect there to be an edge. 
     The value can also be larger than 1 if we are convinced there should be no edge there.
     :param reg: regularization function, default is l1-norm

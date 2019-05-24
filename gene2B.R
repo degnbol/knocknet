@@ -1,4 +1,5 @@
 #!/usr/bin/env Rscript
+library("tools")
 
 # a few functions copied from Eberhardt LLC paper code to get B from gene expression level
 # assumes single knockouts with knockout in the diagonal of the read gene matrix
@@ -158,14 +159,9 @@ estimate.L2<-function(eqs, lambda=0.01) {
 
 gene2T<-function(gene) {
     # create T matrix of all total causal effects for a table of gene expression measurements
-    n = nrow(gene)
-    ntotals = array(0, c(n, n))
-    for (i in 1:n) {
-        for (j in 1:n) {
-            ntotals[j,i] = gene[j,i] / gene[i,i]
-        }
-    }
-    ntotals
+    n = ncol(gene)
+    diagonal = matrix(rep(diag(as.matrix(gene)), n), nrow=n, byrow=TRUE)
+    gene[1:n,] / diagonal
 }
 
 T2B<-function(ntotals, lambda=0.01) {
@@ -192,6 +188,12 @@ T2B<-function(ntotals, lambda=0.01) {
 }
 
 
+read = function(path) {
+    if (file_ext(path) == "csv") {return(read.csv(path, header=T, row.names=1))}
+    else {return(read.table(path))}
+}
+
+
 # arguments
 args = commandArgs(trailingOnly=TRUE)
 if (length(args)!=2) {
@@ -201,7 +203,7 @@ gene.fname = args[1]
 outfname = args[2]
 
 cat("Reading", gene.fname, "\n")
-gene = read.table(gene.fname)
+gene = read(gene.fname)
 ntotals = gene2T(gene)
 B = T2B(ntotals, lambda=0.0001)
 cat("Writing to", outfname, "\n")

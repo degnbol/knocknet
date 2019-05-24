@@ -43,6 +43,7 @@ rownames(genes)[grep("\\.", rownames(genes))]
 # these entries ending in .1 are created since the index has to be a unique identifier.
 
 write.csv(genes, file="gene.csv")
+write.table(genes, file="gene.mat", row.names=F, col.names=F)
 
 # ko with diagonal first
 ko = outer(rownames(genes), colnames(genes), "==")
