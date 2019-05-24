@@ -172,12 +172,13 @@ T2B<-function(ntotals, lambda=0.01) {
         # Creating the equation structure here.
         # This is very easy since all observed quantaties are totals.
         # xi intervened, quite simple equations!
-        # every row in K is a column of "T" without the diagonal, so "T" without diag transposed
-        K<-t(ntotals[-node, -node])
         # k becomes a row of "T" without the diagonal since it is the knockout
-        k<-ntotals[node, -node]
+        k<- ntotals[node, -node]
+        # every row in K is a column of "T" without the diagonal, so "T" without diag transposed
+        K<-t(ntotals[-node,-node])
         ### Solving the system
-        B[node,-node]<-estimate.L1(list(n=n, P=NA, K=K, k=k), lambda=lambda)
+        # cat("solving for node", node, '\n')
+        B[node,-node]<-estimate.L1(list(n=n, P=NA, K=K, k=as.double(k)), lambda=lambda)
     }
     B
 }
@@ -199,7 +200,9 @@ outfname = args[2]
 
 cat("Reading", gene.fname, "\n")
 gene = read(gene.fname)
+cat("gene -> T\n")
 ntotals = gene2T(gene)
+cat("T -> B\n")
 B = T2B(ntotals, lambda=0.0001)
 cat("Writing to", outfname, "\n")
 write.table(B, outfname, sep=" ", row.names=F, col.names=F)
