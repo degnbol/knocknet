@@ -760,7 +760,7 @@ def loss(diff_tensor, n_tf, n_pk, weight=None, tf_reg=0, pk_reg=0, reg_mask=None
     :param diff_tensor: error column vectors aka matrix. prediction minus target.
     :param n_tf: 
     :param n_pk: 
-    :param weight: matrix describing weights which can be used for regularization
+    :param weight: tensor describing weights which can be used for regularization
     :param tf_reg, pk_reg: coefficient (often called lambda) used on regularization
     :param reg_mask: arrays with float values for the amount of regularization applied to each edge.
     A value of 1 is default. 0 is no regularization so should be used if we expect there to be an edge. 
@@ -768,16 +768,17 @@ def loss(diff_tensor, n_tf, n_pk, weight=None, tf_reg=0, pk_reg=0, reg_mask=None
     :param reg: regularization function, default is l1-norm
     :return: list of losses, either [l2-norm, l2-norm] or [l2-norm + regularization, l2-norm]
     """
-    if reg_mask is not None: reg_mask = np.asarray(reg_mask)
-    
     l2 = ar.l2(diff_tensor)
     if not tf_reg and not pk_reg or weight is None: return [l2, l2]
+
     tf_weight, pk_weight = weight[:, :n_tf], weight[:, n_tf:n_tf+n_pk]
+    
     if reg_mask is None:
         regularization = tf_reg * reg(tf_weight) + pk_reg * reg(pk_weight)
     else:
-        regularization =   tf_reg * reg(tf_weight * reg_mask[:, :n_tf]) \
-                         + pk_reg * reg(pk_weight * reg_mask[:, n_tf:n_tf+n_pk])
+        reg_mask = torch.tensor(reg_mask)
+        tf_reg_mask, pk_reg_mask = reg_mask[:, :n_tf], reg_mask[:, n_tf:n_tf + n_pk]
+        regularization = tf_reg * reg(tf_weight * tf_reg_mask) + pk_reg * reg(pk_weight * pk_reg_mask)
   
     return [l2 + regularization, l2]
 
