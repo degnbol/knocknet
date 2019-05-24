@@ -171,16 +171,11 @@ T2B<-function(ntotals, lambda=0.01) {
     for (node in 1:n) {
         # Creating the equation structure here.
         # This is very easy since all observed quantaties are totals.
+        # xi intervened, quite simple equations!
         # every row in K is a column of "T" without the diagonal, so "T" without diag transposed
-        K<-array(0, c((n-1), (n-1)))
+        K<-t(ntotals[-node, -node])
         # k becomes a row of "T" without the diagonal since it is the knockout
-        k<-rep(0, n-1)
-        index<-1  # is used instead of i because we remove node from list
-        for (i in (1:n)[-node]) { # xi intervened, quite simple equations!
-            k[index]<-ntotals[node,i]
-            K[index,]<-ntotals[-node,i]
-            index<-index+1
-        }
+        k<-ntotals[node, -node]
         ### Solving the system
         B[node,-node]<-estimate.L1(list(n=n, P=NA, K=K, k=k), lambda=lambda)
     }
