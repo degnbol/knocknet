@@ -768,13 +768,16 @@ def loss(diff_tensor, n_tf, n_pk, weight=None, tf_reg=0, pk_reg=0, reg_mask=None
     :param reg: regularization function, default is l1-norm
     :return: list of losses, either [l2-norm, l2-norm] or [l2-norm + regularization, l2-norm]
     """
+    if reg_mask is not None: reg_mask = np.asarray(reg_mask)
+    
     l2 = ar.l2(diff_tensor)
     if not tf_reg and not pk_reg or weight is None: return [l2, l2]
     tf_weight, pk_weight = weight[:, :n_tf], weight[:, n_tf:n_tf+n_pk]
     if reg_mask is None:
         regularization = tf_reg * reg(tf_weight) + pk_reg * reg(pk_weight)
     else:
-        regularization = tf_reg * reg(tf_weight * reg_mask[:, :n_tf]) + pk_reg * reg(pk_weight * reg_mask[:, n_tf:n_tf+n_pk])
+        regularization =   tf_reg * reg(tf_weight * reg_mask[:, :n_tf]) \
+                         + pk_reg * reg(pk_weight * reg_mask[:, n_tf:n_tf+n_pk])
   
     return [l2 + regularization, l2]
 
