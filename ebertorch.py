@@ -753,7 +753,6 @@ def mask(array, mask=None):
     return array
 
 
-
 def loss(diff_tensor, n_tf, n_pk, weight=None, tf_reg=0, pk_reg=0, reg_mask=None, reg=ar.l1):
     """
     Get loss with optional l-norm 1 included
@@ -781,8 +780,6 @@ def loss(diff_tensor, n_tf, n_pk, weight=None, tf_reg=0, pk_reg=0, reg_mask=None
         regularization = tf_reg * reg(tf_weight * tf_reg_mask) + pk_reg * reg(pk_weight * pk_reg_mask)
   
     return [l2 + regularization, l2]
-
-
 
 
 if __name__ == '__main__':
