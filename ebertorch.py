@@ -336,7 +336,10 @@ class Ebertorch(Knocknet):
         if 'weight' not in self.arrays:
             io.log.info("initializing random values in weight matrix")
             # using the masks here as the starting point effectively limiting which weights can be nonzero
-            self.arrays['weight'] = weight(self.get_n_gene())
+            n = self.get_n_gene()
+            try: m = self.n_tf + self.n_pk
+            except TypeError: m = None
+            self.arrays['weight'] = weight(n, m)
     
     
     def info_function(self):
@@ -521,9 +524,16 @@ class Ebertorch(Knocknet):
         :return: W I_TF (2I - W I_PK)^-1
         :return: W I_TF (2I - 1/2 W I_PK W)^-1
         """
+        n_gene = self.get_n_gene()
+        
+        if n_gene != self.n_tf + self.n_pk:
+            pad = tc.zeros((n_gene, n_gene - self.n_tf - self.n_pk))
+            W = tc.cat((W, pad), dim=1)
+        
+        I = tc.eye(n_gene)
         I_TF = torch.tensor(I_TF)
         I_PK = torch.tensor(I_PK)
-        I = tc.eye(W.shape[0], I_PK.shape[1])
+        
         _B = W @ I_TF @ torch.inv(I - W @ I_PK)
         if self.Bdiag: _B = torch.fill_diagonal(_B, 0)
         return _B
@@ -732,13 +742,15 @@ class Ebertorch(Knocknet):
 
 
 
-def weight(n):
+def weight(n, m=None):
     """
     Simply a matrix of random normal values where std decreases with size.
-    :param n: size of both shapes of the array
+    :param n: size of axis 0 of the array
+    :param m: size of axis 1 of the array, default to n
     :return: array with gaussian distributed random values
     """
-    return ar.fl(np.random.normal(scale=1. / n, size=(n, n)))
+    if m is None: m = n
+    return ar.fl(np.random.normal(scale=1. / np.sqrt(n * m), size=(n, m)))
 
 
 def mask(array, mask=None):
