@@ -1,13 +1,31 @@
 
+# setup
 setwd("/Users/christian/Google Drev/PK_TF_X/knocknet/data/yeast")
 
-sys_pop = read.table("systematic_to_popular_names.txt", header=T, stringsAsFactors=F)
-tf_edges = read.table("tf_on_gene_mask_edges.txt", header=T, stringsAsFactors=F)
-pk_edges = read.table("pk_on_tf_mask_edges.txt", header=T, stringsAsFactors=F)
-n_tf_pk = t(read.table("n_tf_pk.txt"))
-mask = read.csv("gene.csv", header=T, row.names=1)
-mask[] = 1  # by default all edges are masked without change
+# read ####
 
+sys_pop = read.table("systematic_to_popular_names.txt", header=T, stringsAsFactors=F)
+tf_edges = read.table("tf_edges.txt", header=T, stringsAsFactors=F)
+pk_edges_EMAP = read.table("pk_edges_EMAP.txt", header=T, stringsAsFactors=F)
+pk_edges_noscore = read.table("pk_edges.txt", header=T, stringsAsFactors=F)
+pk_edges_noscore$Score = NaN
+# notice that we might have duplicate entries if an entry is found in both EMAP and noscore.
+# this just means that when setting regularization strength later, we use any value found for a unique entry
+pk_edges = rbind(pk_edges_EMAP, pk_edges_noscore)
+n_tf_pk = t(read.table("n_tf_pk.txt"))
+# use gene file as starting point for mask just to get the row and column values.
+# by default all edges are masked without change.
+mask = read.csv("gene.csv", header=T, row.names=1); mask[] = 1
+mask = mask[, 1:sum(n_tf_pk)]  # we only look at direct effect from a single node to a single node
+# some names end in ".1". This is added by R to get unique names. 
+# The reason for duplicate names is a few proteins are both PK and TF. The PK version comes last so has .1 appended.
+source_names = sub('\\.1$', '_pk', colnames(mask))
+target_names = sub('\\.1$', '', rownames(mask))
+# make sure PK edge source names match the _pk name version
+dupl.names = sub('_pk', '', source_names[grep('_pk$', source_names)])
+pk_edges$PK[pk_edges$PK %in% dupl.names] = paste0(pk_edges$PK[pk_edges$PK %in% dupl.names], '_pk')
+
+# only useful on wilcox PK edges ####
 convert_complexes = function(pk_edges) {
     pk_source = pk_edges$PK
     pk_target = pk_edges$TF
@@ -31,34 +49,50 @@ convert_complexes = function(pk_edges) {
     
     data.frame("source"=pk_source, "target"=pk_target)
 }
+# pk_edges = convert_complexes(pk_edges)
+#####
 
-pk_edges = convert_complexes(pk_edges)
 
 pop2sys = function(pop) {
     # convert a popular name string to a systematic name string if found
-    index = which(sys_pop$popular == pop)
+    index = which(toupper(sys_pop$popular) == toupper(pop))
     if (length(index) == 0) return(pop)
     sys_pop$systematic[index[1]]
 }
+# make sure all popular names are converted. only PK has pop names
+pk_edges$PK[pk_edges$PK == "PKP1"] = sys_pop$systematic[sys_pop$popular == "PKP1"]
+# make sure all -A, -B and so on are simplified
+tf_edges$gene = sub("-.*", "", tf_edges$gene)
 
-tf_edges = apply(tf_edges, c(1, 2), pop2sys)
-pk_edges = apply(pk_edges, c(1, 2), pop2sys)
 
-colnames(tf_edges) = c("source", "target")
-edges = rbind(tf_edges, pk_edges)
+# cite "Description of S-Score: Expression Analysis of Affymetrix GeneChips from Probe-Level Data" in mendeley
+pk_edges$pval = 1 - pnorm(abs(pk_edges$Score))
+# create table with each entry being an edge with its regularization strength
+edges = rbind(data.frame(source=tf_edges$TF, target=tf_edges$gene, reg=tf_edges$pval),
+              data.frame(source=pk_edges$PK, target=pk_edges$Substrate, reg=pk_edges$pval))
+# by default we set reg strength to 0.5 since an edge in this list with NaN is expected to exist,
+# but is still less trustworthy than edges found in EMAP
+edges$reg[is.nan(edges$reg)] = 0.5
 
-target_names = rownames(mask)
-target_names = sub('\\.$', '', target_names)
-
-# insert 0s for each edge as to say that we remove the reg on that edge
+# insert reg strength for each entry in "edges".
+# if there are multiple entries for the same unique edge, we use the most optimistic reg strength value,
+# which means the 1 used at the start is replaced with new values as it is supposed to and it means if an
+# edge is found in both EMAP and noscore, the one from EMAP is used.
+notfound = rep(F, nrow(edges))
 for (i in 1:nrow(edges)) {
-    mask[target_names == edges[i, 2], colnames(mask) == edges[i, 1]] = 0
+    row.idx = target_names == edges$target[i]
+    col.idx = source_names == edges$source[i]
+    if (length(mask[row.idx, col.idx]) == 0) { notfound[i] = T }
+    else { mask[row.idx, col.idx] = min(min(edges$reg[i]), mask[row.idx, col.idx]) }
 }
 
-# we can trust PK edges less than TF edges so we set them to 0.5 instead of 0
-mask[,n_tf_pk[1]:ncol(mask)][mask[,n_tf_pk[1]:ncol(mask)] == 0] = 0.5
-
+# here we have all true edges that could not be used in the mask
+edges_notfound = edges[notfound,]
+cat("Total known edges:", nrow(edges), "\n")
+cat("Known edges not used in mask:", sum(notfound), "\n")
 
 write.csv(mask, "reg_mask.csv")
+
+
 
 
