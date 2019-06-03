@@ -94,5 +94,37 @@ cat("Known edges not used in mask:", sum(notfound), "\n")
 write.csv(mask, "reg_mask.csv")
 
 
+# cross-validation ####
+# create 10 reg_masks for cross-validation where 10 percent of trusted edges are unknown in each
+
+# now forget about edges not used
+edges = edges[!notfound,]
+# the 10 percent we remove has to come from the most trustworthy, so p-value < 5
+set.seed(2481)
+remove.idx = sample(which(edges$reg < 0.05))
+n = length(remove.idx)
+
+for (cv in 1:10) {
+    # the indexes to remove in this cross-validation
+    cv_remove.idx = remove.idx[1+((cv-1)*n/10):(cv*n/10)]
+    # keep all edges as known edges except for the indexes specified in cv_remove.idx
+    cv_edges = edges[-cv_remove.idx,]
+    # copy the mask and reset
+    cv_mask = mask; cv_mask[] = 1
+    
+    # add all the reg values into the cv_mask one edge at a time from the reduced cv set
+    for (i in 1:nrow(cv_edges)) {
+        row.idx = target_names == cv_edges$target[i]
+        col.idx = source_names == cv_edges$source[i]
+        if (length(cv_mask[row.idx, col.idx]) == 0) {}
+        else {
+            cv_mask[row.idx, col.idx] = min(min(cv_edges$reg[i]), cv_mask[row.idx, col.idx])
+        }
+    }
+    
+    write.csv(cv_mask, paste0("reg_mask_cv", cv-1, ".csv"))
+}
+
+
 
 
