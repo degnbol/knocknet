@@ -92,6 +92,7 @@ class Ebertorch(Knocknet):
         parser = argparse.ArgumentParser(add_help=False,
                                          description="Initialize arrays for training, i.e. define arrays not read.")
         parser.set_defaults(function=self.initialize_function)
+        parser.add_argument("pval", nargs="?", help="Key for array with pvals to use for scaling the std of weight scalars.")
 
         return parser
     
@@ -339,7 +340,12 @@ class Ebertorch(Knocknet):
             n = self.get_n_gene()
             try: m = self.n_tf + self.n_pk
             except TypeError: m = None
-            self.arrays['weight'] = weight(n, m)
+            self.arrays['weight'] = ar.noise(n, m)
+            
+            if self.args.pval:
+                n, m = self.args.pval.shape
+                io.log.info("std for noise is scaled with 1.0001 - pval")
+                self.arrays['weight'][:n, :m] = self.arrays['weight'][:n, :m] * (1.0001 - self.args.pval)
     
     
     def info_function(self):
@@ -739,18 +745,6 @@ class Ebertorch(Knocknet):
         # X is gene measurements, ko masks for the knockouts
         C = X * ko
         return BX + C
-
-
-
-def weight(n, m=None):
-    """
-    Simply a matrix of random normal values where std decreases with size.
-    :param n: size of axis 0 of the array
-    :param m: size of axis 1 of the array, default to n
-    :return: array with gaussian distributed random values
-    """
-    if m is None: m = n
-    return ar.fl(np.random.normal(scale=1. / np.sqrt(n * m), size=(n, m)))
 
 
 def mask(array, mask=None):

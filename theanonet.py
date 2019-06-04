@@ -328,7 +328,7 @@ class Theanonet(Knocknet):
             if key not in self.arrays:
                 io.log.info("initializing random values in weight matrix", key)
                 # using the masks here as the starting point effectively limiting which weights can be nonzero
-                self.arrays[key] = ar.normal_matrix(self.arrays[key + '_mask'])
+                self.arrays[key] = ar.normal_masked(self.arrays[key + '_mask'])
     
     
     def name_function(self):
