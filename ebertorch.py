@@ -791,7 +791,8 @@ def loss(diff_tensor, n_tf, n_pk, weight, tf_reg=0, pk_reg=0, reg_mask=None, reg
     else:
         reg_mask = torch.tensor(reg_mask)
         tf_reg_mask, pk_reg_mask = reg_mask[:, :n_tf], reg_mask[:, n_tf:n_tf + n_pk]
-        regularization = tf_reg * tf_reg_mask * reg(tf_weight) + pk_reg * pk_reg_mask * reg(pk_weight)
+        # the reg function: array -> scalar
+        regularization = tf_reg * reg(tf_weight * tf_reg_mask) + pk_reg * reg(pk_weight * pk_reg_mask)
   
     return [l2 + regularization, l2 / n_W]
 
