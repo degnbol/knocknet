@@ -125,6 +125,8 @@ class Ebertorch(Knocknet):
                             help="Regularization strength on TF edges.")
         parser.add_argument("-pk-reg", "--pk-reg", type=float, default=0.001, metavar="positive float",
                             help="Regularization strength on TF edges.")
+        parser.add_argument("-known-reg", "--known-reg", type=float, default=0.1, metavar="positive float",
+                            help="Regularization strength on known edges.")
         argue2.regularization(parser)
         parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
         parser.add_argument("-n-tf", "--n-tf", type=int, help="Number of transcription factors. n_pk + n_tf = n_gene.")
@@ -379,13 +381,13 @@ class Ebertorch(Knocknet):
         
         self.set_W()
         reg_mask = self.arrays.get("reg_mask", None)
-        reg = {"l1": ar.l1, "mm": ar.michaelis_menten}[self.args.regularization]
+        reg = {"l1": ar.l1, "mm": ar.mm_norm}[self.args.regularization]
         
-        self.model = self.get_model(self.W, self.args.tf_reg, self.args.pk_reg, reg_mask, reg)
+        self.model = self.get_model(self.W, self.args.tf_reg, self.args.pk_reg, self.args.known_reg, reg_mask, reg)
         self.model_pred = self.get_model_pred(self.W)
         if "B" in self.arrays:
             self.model_B = self.get_model_B(
-                self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, reg_mask, reg)
+                self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, self.args.known_reg, reg_mask, reg)
         
 
     def training_function(self):
@@ -557,7 +559,7 @@ class Ebertorch(Knocknet):
         _BX = self.B(W, I_TF, I_PK) @ X
         return self.U(ko) * _BX
 
-    def get_model(self, W, tf_reg, pk_reg, reg_mask, reg):
+    def get_model(self, W, tf_reg, pk_reg, known_reg, reg_mask, reg):
 
         def _model(ko, x):
             # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
@@ -568,7 +570,7 @@ class Ebertorch(Knocknet):
             _BX = self.UBX(x, _W, self.I_TF(), self.I_PK(), ko)
             X_pred = self.X(_BX, ko, x)
 
-            return loss(self.UE(x, X_pred), self.n_tf, self.n_pk, W, tf_reg, pk_reg, reg_mask, reg)
+            return loss(self.UE(x, X_pred), self.n_tf, self.n_pk, W, tf_reg, pk_reg, known_reg, reg_mask, reg)
 
         return _model
 
@@ -581,7 +583,7 @@ class Ebertorch(Knocknet):
 
         return _model
 
-    def get_model_B(self, true_B, W, tf_reg, pk_reg, reg_mask, reg):
+    def get_model_B(self, true_B, W, tf_reg, pk_reg, known_reg, reg_mask, reg):
         """
         B -> W
         Given B we can get a model that describes the error to minimize in order to get W.
@@ -596,7 +598,7 @@ class Ebertorch(Knocknet):
             if self.Wdiag: _W = torch.fill_diagonal(W, 0)
             else: _W = W
             _B = self.B(_W, self.I_TF(), self.I_PK())
-            return loss(_B - true_B, self.n_tf, self.n_pk, W, tf_reg, pk_reg, reg_mask, reg)
+            return loss(_B - true_B, self.n_tf, self.n_pk, W, tf_reg, pk_reg, known_reg, reg_mask, reg)
 
         return _model
 
@@ -759,14 +761,14 @@ def mask(array, mask=None):
     return array
 
 
-def loss(diff_tensor, n_tf, n_pk, weight, tf_reg=0, pk_reg=0, reg_mask=None, reg=ar.l1):
+def loss(diff_tensor, n_tf, n_pk, weight, tf_reg=0, pk_reg=0, known_reg=0, reg_mask=None, reg=ar.l1):
     """
     Get loss with optional l-norm 1 included
     :param diff_tensor: error column vectors aka matrix. prediction minus target.
     :param n_tf: 
     :param n_pk: 
     :param weight: tensor describing weights which can be used for regularization
-    :param tf_reg, pk_reg: coefficient (often called lambda) used on regularization
+    :param tf_reg, pk_reg, known_reg: coefficient (often called lambda) used on regularization
     :param reg_mask: arrays with float values for the amount of regularization applied to each edge.
     A value of 1 is default. 0 is no regularization so should be used if we expect there to be an edge. 
     The value can also be larger than 1 if we are convinced there should be no edge there.
@@ -786,7 +788,12 @@ def loss(diff_tensor, n_tf, n_pk, weight, tf_reg=0, pk_reg=0, reg_mask=None, reg
         reg_mask = torch.tensor(reg_mask)
         tf_reg_mask, pk_reg_mask = reg_mask[:, :n_tf], reg_mask[:, n_tf:n_tf + n_pk]
         # the reg function: array -> scalar
-        regularization = tf_reg * reg(tf_weight * tf_reg_mask) + pk_reg * reg(pk_weight * pk_reg_mask)
+        regularization = tf_reg * reg(tf_weight[tf_reg_mask == 1]) + pk_reg * reg(pk_weight[pk_reg_mask == 1])
+        # reward using known edges. in order to reward in loss and not get negative values
+        # we use 1 - MichaelisMenten since the michaelis menten approaches 1.
+        # this is also a nice function because it cares less and less about the size of a weight the greater it gets 
+        # and we don't know that these edges should be large, we just know they should be there
+        regularization += known_reg * (1 - ar.michaelis_menten(weight * (1 - reg_mask))).sum()
   
     return [l2 + regularization, l2 / n_W]
 

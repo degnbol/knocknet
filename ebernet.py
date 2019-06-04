@@ -342,7 +342,7 @@ class Ebernet(Knocknet):
 
     def define_network_function(self):
         # manage args
-        regularizations = {"l1": ar.l1, "mm": ar.michaelis_menten}
+        regularizations = {"l1": ar.l1, "mm": ar.mm_norm}
         reg = regularizations[self.args.regularization]
         if not self.args.batch_size: self.args.batch_size = self.get_n_knockouts()
 
