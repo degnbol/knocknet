@@ -343,9 +343,9 @@ class Ebertorch(Knocknet):
             self.arrays['weight'] = ar.noise(n, m)
             
             if self.args.pval:
-                n, m = self.args.pval.shape
+                pval = self.arrays[self.args.pval]
                 io.log.info("std for noise is scaled with 1.0001 - pval")
-                self.arrays['weight'][:n, :m] = self.arrays['weight'][:n, :m] * (1.0001 - self.args.pval)
+                self.arrays['weight'][:pval.shape[0], :pval.shape[1]] *= 1.0001 - pval
     
     
     def info_function(self):
