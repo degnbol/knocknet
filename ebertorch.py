@@ -508,8 +508,9 @@ class Ebertorch(Knocknet):
         It is for abs values so it is performance of finding an edge regardless of edge sign.
         :return: float, float
         """
-        tf_edges = self.arrays['edges'][:, :self.n_tf].ravel() != 0
-        pk_edges = self.arrays['edges'][:, self.n_tf:self.n_tf + self.n_pk].ravel() != 0
+        edges = np.asarray(self.arrays['edges'])
+        tf_edges = edges[:, :self.n_tf].ravel() != 0
+        pk_edges = edges[:, self.n_tf:self.n_tf + self.n_pk].ravel() != 0
         tf_weight = abs(self.arrays['weight'][:, :self.n_tf].ravel())
         pk_weight = abs(self.arrays['weight'][:, self.n_tf:self.n_tf + self.n_pk].ravel())
         return average_precision_score(tf_edges, tf_weight), average_precision_score(pk_edges, pk_weight)
