@@ -388,7 +388,7 @@ class Ebertorch(Knocknet):
         if "B" in self.arrays:
             self.model_B = self.get_model_B(
                 self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, self.args.known_reg, reg_mask, reg)
-        
+    
 
     def training_function(self):
         # manage args
@@ -400,17 +400,8 @@ class Ebertorch(Knocknet):
         inputs = self.arrays['ko'], self.arrays['gene']
         optimizer = torch.parse_optim(self.args.gradient_descent)([self.W])
         
-        # print average precision if we know the ground truth edges
-        if "edges" in self.arrays:
-            def aps():
-                self.arrays["weight"] = torch.toarray(self.W)
-                tf_ap, pk_ap = self.ap_abs()
-                return {"TFAP": tf_ap, "PKAP": pk_ap}
-        else:
-            aps = None
-        
         outputs = torch.train_batch(
-            self.model, inputs, optimizer, self.args.epochs, self.args.batch_size, self.args.prints, config.epoch, aps)
+            self.model, inputs, optimizer, self.args.epochs, self.args.batch_size, self.args.prints, config.epoch, self._abs_aps())
         self.arrays["weight"] = torch.toarray(self.W)
         # I don't want the remove diag arg here because it will be another input arg for the function. 
         # If you don't want diag, just imagine it is not there when viewing the B
@@ -472,7 +463,7 @@ class Ebertorch(Knocknet):
         assert self.arrays['B'].shape == self.arrays['weight'].shape
         
         optimizer = torch.parse_optim(self.args.gradient_descent)([self.W])
-        outputs = torch.train(self.model_B, [], optimizer, self.args.epochs, self.args.prints, config.epoch)
+        outputs = torch.train(self.model_B, [], optimizer, self.args.epochs, self.args.prints, config.epoch, self._abs_aps())
         self.arrays["weight"] = torch.toarray(self.W)
         
         # update current epoch for continued training
@@ -496,6 +487,20 @@ class Ebertorch(Knocknet):
         
 
     # methods
+    
+    
+    def _abs_aps(self):
+        """
+        If we know ground truth network, get a function to yield the average precision
+        :return: None or function
+        """
+        if "edges" not in self.arrays: return None
+        def aps():
+            self.arrays["weight"] = torch.toarray(self.W)
+            tf_ap, pk_ap = self.ap_abs()
+            return {"TFAP": tf_ap, "PKAP": pk_ap}
+        return aps
+    
     
     def ap_abs(self):
         """
