@@ -125,7 +125,7 @@ class Ebertorch(Knocknet):
                             help="Regularization strength on TF edges.")
         parser.add_argument("-pk-reg", "--pk-reg", type=float, default=0.001, metavar="positive float",
                             help="Regularization strength on TF edges.")
-        parser.add_argument("-known-reg", "--known-reg", type=float, default=0.1, metavar="positive float",
+        parser.add_argument("-known-reg", "--known-reg", type=float, default=0.5, metavar="positive float",
                             help="Regularization strength on known edges.")
         argue2.regularization(parser)
         parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
@@ -790,10 +790,10 @@ def loss(diff_tensor, n_tf, n_pk, weight, tf_reg=0, pk_reg=0, known_reg=0, reg_m
         # the reg function: array -> scalar
         regularization = tf_reg * reg(tf_weight[tf_reg_mask == 1]) + pk_reg * reg(pk_weight[pk_reg_mask == 1])
         # reward using known edges. in order to reward in loss and not get negative values
-        # we use 1 - MichaelisMenten since the michaelis menten approaches 1.
+        # we use 1 - MichaelisMenten since Michaelis-Menten approaches 1.
         # this is also a nice function because it cares less and less about the size of a weight the greater it gets 
         # and we don't know that these edges should be large, we just know they should be there
-        regularization += known_reg * (1 - ar.michaelis_menten(weight * (1 - reg_mask))).sum()
+        regularization += known_reg * ((1-reg_mask) * (1 - ar.michaelis_menten(weight))).sum()
   
     return [l2 + regularization, l2 / n_W]
 
