@@ -125,7 +125,7 @@ class Ebertorch(Knocknet):
                             help="Regularization strength on TF edges.")
         parser.add_argument("-pk-reg", "--pk-reg", type=float, default=0.001, metavar="positive float",
                             help="Regularization strength on TF edges.")
-        parser.add_argument("-known-reg", "--known-reg", type=float, default=0.5, metavar="positive float",
+        parser.add_argument("-known-reg", "--known-reg", type=float, default=0.4, metavar="positive float",
                             help="Regularization strength on known edges.")
         argue2.regularization(parser)
         parser.add_argument("-n-pk", "--n-pk", type=int, help="Number of protein kinases. n_pk + n_tf = n_gene.")
