@@ -470,10 +470,10 @@ class Ebertorch(Knocknet):
         # update current epoch for continued training
         config.epoch += self.args.epochs
         
-        if "training_B2W" in self.arrays:
-            self.arrays["training_B2W"] = pd.concat((self.arrays["training_B2W"], outputs))
+        if "B2W" in self.arrays:
+            self.arrays["B2W"] = pd.concat((self.arrays["B2W"], outputs))
         else:
-            self.arrays["training_B2W"] = outputs
+            self.arrays["B2W"] = outputs
 
 
     def tfpk_function(self):
