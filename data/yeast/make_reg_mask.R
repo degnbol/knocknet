@@ -59,8 +59,9 @@ pop2sys = function(pop) {
     if (length(index) == 0) return(pop)
     sys_pop$systematic[index[1]]
 }
-# make sure all popular names are converted. only PK has pop names
-pk_edges$PK[pk_edges$PK == "PKP1"] = sys_pop$systematic[sys_pop$popular == "PKP1"]
+# make sure all popular names are converted. only PK has pop names.
+# not needed anymore, converted in file.
+# pk_edges$PK[pk_edges$PK == "PKP1"] = sys_pop$systematic[sys_pop$popular == "PKP1"]
 # make sure all -A, -B and so on are simplified
 tf_edges$gene = sub("-.*", "", tf_edges$gene)
 

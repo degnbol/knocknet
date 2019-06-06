@@ -534,7 +534,7 @@ YMR291W	YML058W	Phosphorylation
 YKL126W	YMR109W	Phosphorylation					
 YKL126W	YHR030C	Phosphorylation					
 YMR104C	YMR109W	Phosphorylation					
-PKP1	YER178W	Phosphorylation					
+YIL042C	YER178W	Phosphorylation					
 YML057W	YKL101W	Dephosphorylation					
 YML057W	YNL027W	Dephosphorylation					
 YML057W	YIL105C	Dephosphorylation					

@@ -33,7 +33,7 @@ def plot_curves(xs, ys, legends, ylim):
     
     # the x for each curve where the y reaches zero for the first time
     xlim = [0., max(x[np.argmin(y)] for x, y in zip(xs, ys))]
-    if ylim is None: ylim = [0., np.max(ys)]
+    if ylim is None: ylim = [0., max(np.max(y) for y in ys)]
     elif ar.ndim(ylim) == 0 or len(ylim) == 1: ylim = [0.0, ylim]
     
     xpad, ypad = .01, .1
@@ -64,7 +64,7 @@ def main(args):
         xs.append(thres)
         ys.append(tps)
 
-    plot(xs, ys, legends, args.title, args.outfile)
+    plot(xs, ys, legends, args.title, args.outfile, min(np.max(y) for y in ys))
 
 
 if __name__ == '__main__':

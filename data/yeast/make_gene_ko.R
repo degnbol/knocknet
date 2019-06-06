@@ -13,6 +13,12 @@ tf_names = colnames(tf_ko_table)[colnames(tf_ko_table) %in% overlap_names]
 pk_names = colnames(pk_ko_table)[colnames(pk_ko_table) %in% overlap_names]
 cat(length(tf_names), length(pk_names), file="n_tf_pk.txt", sep='\n')
 
+# how many of the KOs do we have measurements for?
+sum(colnames(tf_ko_table) %in% rownames(tf_ko_table))
+sum(colnames(tf_ko_table) %in% rownames(pk_ko_table))
+sum(colnames(pk_ko_table) %in% rownames(tf_ko_table))
+sum(colnames(pk_ko_table) %in% rownames(pk_ko_table))
+
 # 5 proteins are both transcription factor and protein kinase
 both_names = tf_names[tf_names %in% pk_names]
 cat("avg corr for tfpk", mean(diag(cor(tf_ko_table[overlap_names, both_names], pk_ko_table[overlap_names, both_names]))), '\n')
