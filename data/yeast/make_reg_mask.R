@@ -1,4 +1,6 @@
 
+## make reg_mask and mask where reg_mask is regularization on PK edges and mask is deciding which TF edges exists
+
 # setup
 setwd("/Users/christian/Google Drev/PK_TF_X/knocknet/data/yeast")
 
@@ -12,7 +14,7 @@ pk_edges_noscore$Score = NaN
 # notice that we might have duplicate entries if an entry is found in both EMAP and noscore.
 # this just means that when setting regularization strength later, we use any value found for a unique entry
 pk_edges = rbind(pk_edges_EMAP, pk_edges_noscore)
-n_tf_pk = t(read.table("n_tf_pk.txt"))
+n_tf_pk = as.vector(t(read.table("n_tf_pk.txt")))
 # use gene file as starting point for mask just to get the row and column values.
 # by default all edges are masked without change.
 mask = read.csv("gene.csv", header=T, row.names=1); mask[] = 1
@@ -92,40 +94,55 @@ edges_notfound = edges[notfound,]
 cat("Total known edges:", nrow(edges), "\n")
 cat("Known edges not used in mask:", sum(notfound), "\n")
 
-write.csv(mask, "reg_mask.csv")
+reg_mask = function(mask) {
+    # create a PK reg_mask from a TFPK reg mask
+    reg_mask = mask
+    reg_mask[,1:n_tf_pk[1]] = 1
+    reg_mask
+}
 
+edge_mask = function(mask) {
+    # create a TF edge mask from a TFPK reg mask
+    edge_mask = mask
+    edge_mask[,(n_tf_pk[1] + 1):ncol(edge_mask)] = 0
+    edge_mask = edge_mask != 1
+    # mul with 1 to convert bool to int
+    edge_mask * 1
+}
+
+write.csv(reg_mask(mask), "reg_mask.csv")
+write.csv(edge_mask(mask), "mask.csv")
 
 # cross-validation ####
 # create 10 reg_masks for cross-validation where 10 percent of trusted edges are unknown in each
 
-# now forget about edges not used
-edges = edges[!notfound,]
+# now forget about edges not used and only use PK edges
+index = !notfound; index[1:nrow(tf_edges)] = FALSE
+edges_for_cv = edges[index,]
 # the 10 percent we remove has to come from the most trustworthy, so p-value < 5
 set.seed(2481)
-remove.idx = sample(which(edges$reg < 0.05))
+remove.idx = sample(which(edges_for_cv$reg < 0.5))
 n = length(remove.idx)
 
 for (cv in 1:10) {
     # the indexes to remove in this cross-validation
     cv_remove.idx = remove.idx[1+((cv-1)*n/10):(cv*n/10)]
     # keep all edges as known edges except for the indexes specified in cv_remove.idx
-    cv_edges = edges[-cv_remove.idx,]
-    # copy the mask and reset
-    cv_mask = mask; cv_mask[] = 1
+    cv_edges = edges_for_cv[-cv_remove.idx,]
+    # copy the mask and reset PK
+    cv_mask = mask; cv_mask[,(n_tf_pk[1] + 1):ncol(cv_mask)] = 1
     
-    # add all the reg values into the cv_mask one edge at a time from the reduced cv set
+    # add all the PK reg values into the cv_mask one edge at a time from the reduced cv set
     for (i in 1:nrow(cv_edges)) {
         row.idx = target_names == cv_edges$target[i]
         col.idx = source_names == cv_edges$source[i]
-        if (length(cv_mask[row.idx, col.idx]) == 0) {}
-        else {
+        if (length(cv_mask[row.idx, col.idx]) > 0) {
             cv_mask[row.idx, col.idx] = min(min(cv_edges$reg[i]), cv_mask[row.idx, col.idx])
         }
     }
     
-    write.csv(cv_mask, paste0("reg_mask_cv", cv-1, ".csv"))
+    write.csv(reg_mask(cv_mask), paste0("reg_mask_cv", cv-1, ".csv"))
 }
-
 
 
 
