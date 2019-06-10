@@ -121,7 +121,7 @@ class Ebertorch(Knocknet):
         parser = argparse.ArgumentParser(add_help=False, formatter_class=argparse.ArgumentDefaultsHelpFormatter,
                                          description="Parse arguments that define the network so it is ready for training and prediction.")
         parser.set_defaults(function=self.define_network_function)
-        parser.add_argument("-tf-reg", "--tf-reg", type=float, default=0.0001, metavar="positive float",
+        parser.add_argument("-tf-reg", "--tf-reg", type=float, default=0.01, metavar="positive float",
                             help="Regularization strength on TF edges.")
         parser.add_argument("-pk-reg", "--pk-reg", type=float, default=0.001, metavar="positive float",
                             help="Regularization strength on TF edges.")
