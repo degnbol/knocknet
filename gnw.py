@@ -388,8 +388,9 @@ class Network:
 
     def dadt(self, y, a, dydt):
         """
-        :param phi: 1D array the phosphorylated part of y
         :param y: 1D array the overall amount of protein y = (phi + phi_tilde)
+        :param a: 1D array the fraction of proteins phosphorylated
+        :param dydt: 1D array
         :return: 1D array d a / dt
         """
         return (self.dphidt(a, y) - dydt * a) / y
