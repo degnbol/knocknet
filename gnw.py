@@ -4,6 +4,7 @@ import random
 import numpy as np
 import scipy.integrate as spi
 from degnlib.degnutil import array_util as ar, sci_util as sci
+from numba import jit
 
 
 class RegulatoryModule:
@@ -405,7 +406,8 @@ class Network:
         """
         # assuming phi is sorted with TF first and PK after
         return (self.W @ (a[self.n_tf:] * y[self.n_tf:])) * (1 - a) - self.phosphorylation_degradation * a * y
-    
+
+    @jit
     def dxyadt(self, xya, _):
         """
         Return all derivatives as a single vector given all variables as a single vector.
