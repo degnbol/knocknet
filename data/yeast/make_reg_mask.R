@@ -110,7 +110,7 @@ edge_mask = function(mask) {
     edge_mask * 1
 }
 
-write.csv(reg_mask(mask), "reg_mask.csv")
+write.csv(mask, "reg_mask.csv")
 write.csv(edge_mask(mask), "mask.csv")
 
 # cross-validation ####
@@ -141,7 +141,7 @@ for (cv in 1:10) {
         }
     }
     
-    write.csv(reg_mask(cv_mask), paste0("reg_mask_cv", cv-1, ".csv"))
+    write.csv(cv_mask, paste0("reg_mask_cv", cv-1, ".csv"))
 }
 
 
