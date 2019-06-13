@@ -18,7 +18,7 @@ class Ebertorch(Knocknet):
     
     # static and constant
     weight_keys = ['weight']
-    mask_keys = ['mask', 'reg_mask']
+    mask_keys = ['mask', 'sign_mask', 'reg_mask']
     data_keys = ['ko', 'gene', 'tf_ko', 'pk_ko']
     
     
@@ -247,7 +247,7 @@ class Ebertorch(Knocknet):
         self.training_function()
         print("run prediction")
         self.prediction_function()
-        print("make edges and ndoes")
+        print("make edges and nodes")
         command = "-net"
         self.node_function(argue.parse_args(self.get_node_parser(), command))
         if self.args.threshold: command += " -thres " + str(self.args.threshold)
@@ -380,14 +380,17 @@ class Ebertorch(Knocknet):
         self.parse_n_tf_pk()
         
         self.set_W()
+        mask = self.arrays.get("mask", None)
+        sign_mask = self.arrays.get("sign_mask", None)
         reg_mask = self.arrays.get("reg_mask", None)
         reg = {"l1": ar.l1, "mm": ar.mm_norm}[self.args.regularization]
         
-        self.model = self.get_model(self.W, self.args.tf_reg, self.args.pk_reg, self.args.known_reg, reg_mask, reg)
+        self.model = self.get_model(
+            self.W, self.args.tf_reg, self.args.pk_reg, self.args.known_reg, mask, sign_mask, reg_mask, reg)
         self.model_pred = self.get_model_pred(self.W)
         if "B" in self.arrays:
             self.model_B = self.get_model_B(
-                self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, self.args.known_reg, reg_mask, reg)
+                self.arrays['B'], self.W, self.args.tf_reg, self.args.pk_reg, self.args.known_reg, mask, sign_mask, reg_mask, reg)
     
 
     def training_function(self):
@@ -565,15 +568,25 @@ class Ebertorch(Knocknet):
         _BX = self.B(W, I_TF, I_PK) @ X
         return self.U(ko) * _BX
 
-    def get_model(self, W, tf_reg, pk_reg, known_reg, reg_mask, reg):
+    def get_model_W(self, W, mask=None, sign_mask=None):
+        # make sure diagonal is zero
+        if self.Wdiag: _W = torch.fill_diagonal(W, 0)
+        else: _W = W
+        # remove edges not masked
+        if mask is not None:
+            _W = _W * torch.tensor(mask)
+        # replace edges in sign_mask with versions forced to have a certain sign
+        if sign_mask is not None:
+            _W = _W * torch.tensor(sign_mask == 0) + torch.relu(W) * torch.tensor(sign_mask)
+        return _W
+        
+
+    def get_model(self, W, tf_reg, pk_reg, known_reg, mask, sign_mask, reg_mask, reg):
 
         def _model(ko, x):
             # x and ko are assumed to have 1 experiment in a column and 1 gene in a row
             ko, x = torch.tensor(ko), torch.tensor(x)
-            # make sure diagonal is zero
-            if self.Wdiag: _W = torch.fill_diagonal(W, 0)
-            else: _W = W
-            _BX = self.UBX(x, _W, self.I_TF(), self.I_PK(), ko)
+            _BX = self.UBX(x, self.get_model_W(W, mask, sign_mask), self.I_TF(), self.I_PK(), ko)
             X_pred = self.X(_BX, ko, x)
 
             return loss(self.UE(x, X_pred), self.n_tf, self.n_pk, W, tf_reg, pk_reg, known_reg, reg_mask, reg)
@@ -589,7 +602,7 @@ class Ebertorch(Knocknet):
 
         return _model
 
-    def get_model_B(self, true_B, W, tf_reg, pk_reg, known_reg, reg_mask, reg):
+    def get_model_B(self, true_B, W, tf_reg, pk_reg, known_reg, mask, sign_mask, reg_mask, reg):
         """
         B -> W
         Given B we can get a model that describes the error to minimize in order to get W.
@@ -601,9 +614,7 @@ class Ebertorch(Knocknet):
         true_B = torch.tensor(true_B)
 
         def _model():
-            if self.Wdiag: _W = torch.fill_diagonal(W, 0)
-            else: _W = W
-            _B = self.B(_W, self.I_TF(), self.I_PK())
+            _B = self.B(self.get_model_W(W, mask, sign_mask), self.I_TF(), self.I_PK())
             return loss(_B - true_B, self.n_tf, self.n_pk, W, tf_reg, pk_reg, known_reg, reg_mask, reg)
 
         return _model
