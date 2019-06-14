@@ -650,6 +650,9 @@ class Ebertorch(Knocknet):
         :return: 
         """
         W = self.arrays["weight"]
+        # remove values that are not trainable
+        if "mask" in self.arrays:
+            W[mask == 0] = 0
         if "sign_mask" in self.arrays:
             # the trainable weights have sign reversed in cases of known repression,
             # so we reverse when we convert between weight and W in any case that we do this
@@ -785,13 +788,13 @@ def mask(array, mask=None):
     return array
 
 
-def loss(diff_tensor, n_tf, n_pk, weight, tf_reg=0, pk_reg=0, known_reg=0, reg_mask=None, reg=ar.l1):
+def loss(diff_tensor, n_tf, n_pk, W, tf_reg=0, pk_reg=0, known_reg=0, reg_mask=None, reg=ar.l1):
     """
     Get loss with optional l-norm 1 included
     :param diff_tensor: error column vectors aka matrix. prediction minus target.
     :param n_tf: 
     :param n_pk: 
-    :param weight: tensor describing weights which can be used for regularization
+    :param W: tensor describing weights which can be used for regularization
     :param tf_reg, pk_reg, known_reg: coefficient (often called lambda) used on regularization
     :param reg_mask: arrays with float values for the amount of regularization applied to each edge.
     A value of 1 is default. 0 is no regularization so should be used if we expect there to be an edge. 
@@ -801,23 +804,23 @@ def loss(diff_tensor, n_tf, n_pk, weight, tf_reg=0, pk_reg=0, known_reg=0, reg_m
     """
     l2 = ar.l2(diff_tensor)
     # number of scalar trainable weights
-    n_W = weight.shape[0] * weight.shape[1]
+    n_W = W.shape[0] * W.shape[1]
     if not tf_reg and not pk_reg: return [l2, l2 / n_W]
 
-    tf_weight, pk_weight = weight[:, :n_tf], weight[:, n_tf:n_tf+n_pk]
+    tf_W, pk_W = W[:, :n_tf], W[:, n_tf:n_tf + n_pk]
     
     if reg_mask is None:
-        regularization = tf_reg * reg(tf_weight) + pk_reg * reg(pk_weight)
+        regularization = tf_reg * reg(tf_W) + pk_reg * reg(pk_W)
     else:
         reg_mask = torch.tensor(reg_mask)
         tf_reg_mask, pk_reg_mask = reg_mask[:, :n_tf], reg_mask[:, n_tf:n_tf + n_pk]
         # the reg function: array -> scalar
-        regularization = tf_reg * reg(tf_weight[tf_reg_mask == 1]) + pk_reg * reg(pk_weight[pk_reg_mask == 1])
+        regularization = tf_reg * reg(tf_W[tf_reg_mask == 1]) + pk_reg * reg(pk_W[pk_reg_mask == 1])
         # reward using known edges. in order to reward in loss and not get negative values
         # we use 1 - MichaelisMenten since Michaelis-Menten approaches 1.
         # this is also a nice function because it cares less and less about the size of a weight the greater it gets 
         # and we don't know that these edges should be large, we just know they should be there
-        regularization += known_reg * ((1-reg_mask) * (1 - ar.michaelis_menten(weight))).sum()
+        regularization += known_reg * ((1-reg_mask) * (1 - ar.michaelis_menten(W))).sum()
   
     return [l2 + regularization, l2 / n_W]
 
