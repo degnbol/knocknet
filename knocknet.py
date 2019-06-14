@@ -81,7 +81,7 @@ class Knocknet:
         :return: dict
         """
         return {"help": self.get_help_parser(), "quit": self.get_quit_parser(), "bash": self.get_bash_parser(), 
-                "python": self.get_python_parser(), "read": self.get_read_parser(), "write": self.get_write_parser(), 
+                "py": self.get_python_parser(), "read": self.get_read_parser(), "write": self.get_write_parser(), 
                 "array": self.get_array_parser(), "info": self.get_info_parser(), "plot": self.get_plot_parser(), 
                 "imshow": self.get_imshow_parser(), "edge": self.get_edge_parser(), "node": self.get_node_parser(), 
                 "pcor": self.get_partial_correlation_parser(), "eye": self.get_eye_parser(), "del": self.get_delete_parser(),

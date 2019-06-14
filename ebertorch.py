@@ -348,6 +348,10 @@ class Ebertorch(Knocknet):
                 pval = self.arrays[self.args.pval]
                 io.log.info("std for noise is scaled with 1.0001 - pval")
                 self.arrays['weight'][:pval.shape[0], :pval.shape[1]] *= 1.0001 - pval
+
+        # remove values that are not trainable
+        if "mask" in self.arrays:
+            self.arrays["weight"][mask == 0] = 0
     
     
     def info_function(self):
@@ -649,10 +653,11 @@ class Ebertorch(Knocknet):
         Prepare the tensor W for defining the network.
         :return: 
         """
-        W = self.arrays["weight"]
         # remove values that are not trainable
         if "mask" in self.arrays:
-            W[mask == 0] = 0
+            self.arrays["weight"][mask == 0] = 0
+
+        W = self.arrays["weight"]
         if "sign_mask" in self.arrays:
             # the trainable weights have sign reversed in cases of known repression,
             # so we reverse when we convert between weight and W in any case that we do this
