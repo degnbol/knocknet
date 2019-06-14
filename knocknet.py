@@ -138,11 +138,13 @@ class Knocknet:
 
     def get_python_parser(self):
         parser = argparse.ArgumentParser(add_help=False, description="Run a python command.")
+        parser.set_defaults(function=self.python_function)
         parser.add_argument("command", nargs="+",
                             help="The python command to run.")
-        parser.set_defaults(function=self.python_function)
         parser.add_argument("-e", "--easy", action="store_true", 
                             help="Add easiness to writing your expression, e.g. all words are assumed to be array names.")
+        parser.add_argument("-p", "--print", action="store_true",
+                            help="Add print() around the command.")
         return parser
 
 
@@ -378,6 +380,8 @@ class Knocknet:
         """Run a python command. """
         # collect the command to one, it might be split in pieces
         command = " ".join(self.args.command)
+        
+        if self.args.print: command = "print(" + command + ")"
         
         if self.args.easy:
             # make sure commands are ready for a dataframe or array
