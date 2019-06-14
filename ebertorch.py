@@ -406,6 +406,9 @@ class Ebertorch(Knocknet):
         outputs = torch.train_batch(
             self.model, inputs, optimizer, self.args.epochs, self.args.batch_size, self.args.prints, config.epoch, self._abs_aps())
         self.arrays["weight"] = torch.toarray(self.W)
+        # if using sign_mask the weights are forced to have a certain sign with relu. 
+        # The weight is reversed in case of known negative sign so we reverse again to get the weight actually used
+        if "sign_mask" in self.arrays: self.arrays["weight"][self.arrays["sign_mask"] == -1] *= -1
         # I don't want the remove diag arg here because it will be another input arg for the function. 
         # If you don't want diag, just imagine it is not there when viewing the B
         _B = self.B(self.W, self.I_TF(), self.I_PK())
@@ -641,13 +644,17 @@ class Ebertorch(Knocknet):
             self.set_n_pk(self.get_n_gene() - val)
     
     
-    def set_W(self, key='weight'):
+    def set_W(self):
         """
         Prepare the tensor W for defining the network.
-        :param key: 
         :return: 
         """
-        self.W = torch.tensor(self.arrays[key], requires_grad=True)
+        W = self.arrays["weight"]
+        if "sign_mask" in self.arrays:
+            # the trainable weights have sign reversed in cases of known repression,
+            # so we reverse when we convert between weight and W in any case that we do this
+            W = W.copy(); W[self.arrays["sign_mask"] == -1] *= -1
+        self.W = torch.tensor(W, requires_grad=True)
     
     
     # getters
