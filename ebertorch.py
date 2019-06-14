@@ -411,7 +411,9 @@ class Ebertorch(Knocknet):
         self.arrays["weight"] = torch.toarray(self.W)
         # if using sign_mask the weights are forced to have a certain sign with relu. 
         # The weight is reversed in case of known negative sign so we reverse again to get the weight actually used
-        if "sign_mask" in self.arrays: self.arrays["weight"][self.arrays["sign_mask"] == -1] *= -1
+        if "sign_mask" in self.arrays:
+            self.arrays["weight"][self.arrays["sign_mask"] != 0] = abs(self.arrays["weight"][self.arrays["sign_mask"] != 0])
+            self.arrays["weight"][self.arrays["sign_mask"] == -1] *= -1
         # I don't want the remove diag arg here because it will be another input arg for the function. 
         # If you don't want diag, just imagine it is not there when viewing the B
         _B = self.B(self.W, self.I_TF(), self.I_PK())
