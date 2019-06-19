@@ -21,7 +21,10 @@ class Gnwnet(Ebertorch):
                         'Uses ko if among the arrays.')
         parser.set_defaults(function=self.synthesize_function)
         parser.add_argument("adjacency", help="Unsigned edges for nodes")
-        parser.add_argument("n_pk", type=int, help="Number of PK")
+        parser.add_argument("n_pk", nargs="?", type=int, help="Number of PK")
+        parser.add_argument("n_tf", nargs="?", type=int, help="Number of TF")
+        parser.add_argument("-has-sign", "--has-sign", action="store_true", 
+                            help="If tf edges are already signed, set this flag, otherwise sign is randomized.")
         
         return parser
     
@@ -30,12 +33,14 @@ class Gnwnet(Ebertorch):
     
     
     def synthesize_function(self):
+        self.parse_n_tf_pk()
         adjacency = self.arrays[self.args.adjacency].astype(float)
-        adjacency = gnw.sign_adjacency(adjacency, self.args.n_pk)
+        if not self.args.has_sign:
+            adjacency = gnw.sign_adjacency(adjacency, self.n_pk)
         # make PK edges from 0.5 to 1.0
         # adjacency[:, -self.args.n_pk:] *= np.random.uniform(0.5, 1, (adjacency.shape[0], self.args.n_pk))
         knockout = self.arrays["ko"] if "ko" in self.arrays else None
-        self.arrays["edges"], self.arrays["gene"] = gnw.synthesize(adjacency, self.args.n_pk, knockout)
+        self.arrays["edges"], self.arrays["gene"] = gnw.synthesize(adjacency, self.n_pk, knockout)
         io.log.debug("we fill the diag of edges with zeros since self edges are not considered.")
         np.fill_diagonal(self.arrays["edges"], 0)
 

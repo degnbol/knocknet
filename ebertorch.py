@@ -539,7 +539,7 @@ class Ebertorch(Knocknet):
             try: self.n_pk = self.arrays["pk_ko"].shape[0]
             except KeyError:
                 raise argparse.ArgumentTypeError("n_pk could not be determined")
-
+    
     def B(self, W, I_TF, I_PK):
         """
         Get B from W
@@ -654,12 +654,7 @@ class Ebertorch(Knocknet):
         Prepare the tensor W for defining the network.
         :return: 
         """
-        W = self.arrays["weight"]
-        if "sign_mask" in self.arrays:
-            # the trainable weights have sign reversed in cases of known repression,
-            # so we reverse when we convert between weight and W in any case that we do this
-            W = W.copy(); W[self.arrays["sign_mask"] == -1] *= -1
-        self.W = torch.tensor(W, requires_grad=True)
+        self.W = torch.tensor(self.arrays["weight"], requires_grad=True)
     
     
     # getters
