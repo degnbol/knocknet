@@ -5,7 +5,10 @@ from degnlib.degnutil import argument_parsing as argue, read_write as rw, string
 
 
 def get_parser():
-    parser = argparse.ArgumentParser(description="Get a mask of the nodes that are possible to observe.")
+    parser = argparse.ArgumentParser(description="Get a mask of the edges that are possible to observe. "
+                                                 "The output is a list of 1s and 0s where each value should be used to mask PK edges, "
+                                                 "i.e. 0 in first value means that PK edges going to node 0 will not be possible to observe in RNA data. "
+                                                 "TF edges are of course always observable.")
     argue.infile(parser, help="Input matrix file with TF and PK edges, "
                               "from source indicated by column index and target node indicated by row index.")
     argue.outfile(parser)
@@ -23,13 +26,13 @@ def get_args():
 
 
 def main(args):
-    backward_edges = np.asarray(rw.read_array(args.infile)).T
-    backward_edges = (backward_edges != 0).astype(int)
+    edges = np.asarray(rw.read_array(args.infile))
+    backward_edges = (edges.T != 0).astype(int)
     
-    n_prot = backward_edges.shape[0]
+    n_prot = edges.shape[1]
     n_pk = args.n_pk
     n_tf = n_prot - n_pk
-    observed = np.asarray([1 for _ in range(n_tf)] + [0 for _ in range(n_pk)])
+    observed = np.asarray(list(edges[:, :n_tf].sum(axis=0)) + [0 for _ in range(n_pk)])
     last_observed = np.zeros(n_prot)
     
     while np.any((last_observed == 0) != (observed == 0)):
