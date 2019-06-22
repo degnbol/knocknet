@@ -320,6 +320,12 @@ class Ebertorch(Knocknet):
         if self.Wdiag:
             weight = mask(weight)
             io.log.info("self connections removed (diagonal of weight matrix)")
+
+        # remove PK to gene edges if W is not square
+        if weight.shape[0] > weight.shape[1]:
+            if "mask" not in self.arrays: self.arrays["mask"] = np.ones(weight.shape)
+            self.arrays["mask"][self.n_tf + self.n_pk:, self.n_tf:] = 0
+        
         if "mask" in self.arrays:
             weight = mask(weight, self.arrays["mask"])
             io.log.info("mask applied")
