@@ -14,7 +14,12 @@ class Gnwnet(Ebertorch):
     def __init__(self):
         super().__init__()
         self.net = None
-        
+    
+    
+    def get_menu_functions(self):
+        menus = {"write-net": self.get_write_net_parser(),}
+        return {**menus, **super().get_menu_functions()}
+    
     
     # argparse
     
@@ -29,12 +34,13 @@ class Gnwnet(Ebertorch):
         parser.add_argument("n_pk", nargs="?", type=int, help="Number of PK")
         parser.add_argument("n_tf", nargs="?", type=int, help="Number of TF")
         parser.add_argument("-has-sign", "--has-sign", action="store_true", 
-                            help="If tf edges are already signed, set this flag, otherwise sign is randomized.")
+                            help="If TF edges are already signed, set this flag, "
+                                 "otherwise sign is randomized.")
         
         return parser
     
     
-    def write_net_parser(self):
+    def get_write_net_parser(self):
         parser = argparse.ArgumentParser(
             add_help=False,
             description="Write the GNW class instance to file.")

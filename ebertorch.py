@@ -43,7 +43,7 @@ class Ebertorch(Knocknet):
     def get_menu_functions(self):
         """
         The parsers only used within the program to run all menu functions and settings
-        :return: None
+        :return: dict of menu keys and their parsers
         """
         menus = {"read-arrays": self.get_read_arrays_parser(), "init": self.get_initialize_parser(), 
                  "check": self.get_check_parser(), "define-network": self.get_define_network_parser(),
