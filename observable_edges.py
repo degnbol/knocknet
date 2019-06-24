@@ -16,6 +16,7 @@ def get_parser():
                         help="Number of protein kinases, "
                              "where it is assumed that the nodes are sorted "
                              "so the last entries along axis 1 is the PK nodes.")
+    parser.add_argument("-sep", "--sep", default=" ", help="Separator character to read infile.")
     return parser
 
 
@@ -26,7 +27,7 @@ def get_args():
 
 
 def main(args):
-    edges = np.asarray(rw.read_array(args.infile))
+    edges = np.asarray(rw.read_array(args.infile, sep=args.sep))
     backward_edges = (edges.T != 0).astype(int)
     
     n_prot = edges.shape[1]
