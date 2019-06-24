@@ -48,7 +48,8 @@ def main(args):
     # convert to boolean of dtype int
     observed = (observed != 0).astype(int)
     # write
-    args.outfile.write(st.join(observed, '\n') + '\n')
+    with open(args.outfile, 'w') as fh:
+        fh.write(st.join(observed, '\n') + '\n')
 
 
 if __name__ == '__main__':
