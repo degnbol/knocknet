@@ -27,12 +27,15 @@ def get_args():
 
 
 def main(args):
+    
     edges = np.asarray(rw.read_array(args.infile, sep=args.sep))
-    backward_edges = (edges.T != 0).astype(int)
+    edges = (edges != 0).astype(int)
+    backward_edges = edges.T
     
     n_prot = edges.shape[1]
     n_pk = args.n_pk
     n_tf = n_prot - n_pk
+    
     observed = np.asarray(list(edges[:, :n_tf].sum(axis=0)) + [0 for _ in range(n_pk)])
     last_observed = np.zeros(n_prot)
     
