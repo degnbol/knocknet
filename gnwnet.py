@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import numpy as np
+import pickle
 from knocknet import main
 from ebertorch import Ebertorch
 import gnw
@@ -10,6 +11,10 @@ np.set_printoptions(suppress=False)
 
 class Gnwnet(Ebertorch):
     
+    def __init__(self):
+        super().__init__()
+        self.net = None
+        
     
     # argparse
     
@@ -29,6 +34,15 @@ class Gnwnet(Ebertorch):
         return parser
     
     
+    def write_net_parser(self):
+        parser = argparse.ArgumentParser(
+            add_help=False,
+            description="Write the GNW class instance to file.")
+        parser.set_defaults(function=self.write_net_function)
+        parser.add_argument("path", help="Path to write to.")
+        return parser
+    
+    
     # functions
     
     
@@ -40,9 +54,14 @@ class Gnwnet(Ebertorch):
         # make PK edges from 0.5 to 1.0
         # adjacency[:, -self.args.n_pk:] *= np.random.uniform(0.5, 1, (adjacency.shape[0], self.args.n_pk))
         knockout = self.arrays["ko"] if "ko" in self.arrays else None
-        self.arrays["edges"], self.arrays["gene"] = gnw.synthesize(adjacency, self.n_pk, knockout)
+        self.arrays["edges"], self.arrays["gene"], self.net = gnw.synthesize(adjacency, self.n_pk, knockout)
         io.log.debug("we fill the diag of edges with zeros since self edges are not considered.")
         np.fill_diagonal(self.arrays["edges"], 0)
+        io.log.warning("synthesis complete, edges have been changed")
+        
+    
+    def write_net_function(self):
+        pickle.dump(self.net, self.args.path)
 
 
 

@@ -238,7 +238,7 @@ class Gene:
 
 class Network:
     
-    epsilon = 1e-10
+    min_xya = 1e-10
 
     @staticmethod
     def random_genes(adjacency_matrix):
@@ -413,7 +413,7 @@ class Network:
         :param _: ignored parameter that ODE solvers uses for time if the derivatives were functions of time.
         :return: dx/dt, dy/dt, d phi/dt as single vector
         """
-        xya[xya < self.epsilon] = self.epsilon
+        xya[xya < self.min_xya] = self.min_xya
         x, y, a = xya[:self.n_gene], xya[self.n_gene:2*self.n_gene], xya[2*self.n_gene:]
         dxdt, dydt = self.dxdt(x, y, a), self.dydt(x, y)
         return np.concatenate((dxdt, dydt, self.dadt(y, a, dydt)))
@@ -431,7 +431,7 @@ class Network:
         if initial_xya is None: initial_xya = self.initial_xya()
         _xya = spi.odeint(self.dxyadt, initial_xya, t)
         assert not np.any(np.isnan(_xya)), "NaNs produced"
-        _xya[_xya < self.epsilon] = self.epsilon
+        _xya[_xya < self.min_xya] = self.min_xya
         return _xya
 
     
@@ -522,7 +522,7 @@ def synthesize(adjacency, n_pk, knockout=None, thres=0.005, tries=10):
     By default each gene is KOed once by itself.
     :param thres: optional threshold for accepting convergence
     :param tries: number of times to try to randomize network before giving up in case of no convergence.
-    :return: approximate edge values, logFC mRNA reads
+    :return: approximate edge values, logFC mRNA reads, and a class instance for replication purposes
     """
     n_gene = len(adjacency)
     if knockout is None: mask = ~np.eye(n_gene, dtype=bool)
@@ -547,7 +547,7 @@ def synthesize(adjacency, n_pk, knockout=None, thres=0.005, tries=10):
             change = abs(np.diff(xya_logFC, axis=1)).mean(axis=(0, 2))
             if change[-1] < thres:
                 x_logFC, _, _ = Network.x_y_a(xya_logFC)
-                return net.edges(), x_logFC[:, -1, :].T
+                return net.edges(), x_logFC[:, -1, :].T, net
     
 
 
