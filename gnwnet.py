@@ -5,7 +5,7 @@ import pickle
 from knocknet import main
 from ebertorch import Ebertorch
 import gnw
-from degnlib.degnutil import input_output as io
+from degnlib.degnutil import input_output as io, read_write as rw
 np.set_printoptions(suppress=False)
 
 
@@ -33,9 +33,8 @@ class Gnwnet(Ebertorch):
         parser.add_argument("adjacency", help="Unsigned edges for nodes")
         parser.add_argument("n_pk", nargs="?", type=int, help="Number of PK")
         parser.add_argument("n_tf", nargs="?", type=int, help="Number of TF")
-        parser.add_argument("-has-sign", "--has-sign", action="store_true", 
-                            help="If TF edges are already signed, set this flag, "
-                                 "otherwise sign is randomized.")
+        parser.add_argument("-rand-sign", "--random-sign", action="store_true", 
+                            help="Set flag to randomize sign of TFs.")
         
         return parser
     
@@ -55,7 +54,7 @@ class Gnwnet(Ebertorch):
     def synthesize_function(self):
         self.parse_n_tf_pk()
         adjacency = self.arrays[self.args.adjacency].astype(float)
-        if not self.args.has_sign:
+        if self.args.random_sign:
             adjacency = gnw.sign_adjacency(adjacency, self.n_pk)
         # make PK edges from 0.5 to 1.0
         # adjacency[:, -self.args.n_pk:] *= np.random.uniform(0.5, 1, (adjacency.shape[0], self.args.n_pk))
@@ -67,7 +66,7 @@ class Gnwnet(Ebertorch):
         
     
     def write_net_function(self):
-        pickle.dump(self.net, self.args.path)
+        rw.write_class(self.net, self.args.path)
 
 
 
