@@ -203,11 +203,6 @@ class Gene:
         """
         self.modules = modules
         self.alpha = alpha
-        # if we are the special case of gene where there is no input proteins the transcription is always at its max
-        if len(modules) == 0:
-            # not using lambda for the sake of pickle
-            def f(_): return 1
-            self.f = f
 
 
     def f(self, phi):
@@ -215,6 +210,8 @@ class Gene:
         :param phi: 1D array of active part of all TF proteins
         :return: 
         """
+        # if we are the special case of gene where there is no input proteins the transcription is always at its max
+        if len(self.modules) == 0: return 1
         # get mean activation of each regulatory module
         mean_activation = np.asarray([module.mean_activation(phi) for module in self.modules])
         # get P{state} for all states, each state is a unique combination of modules
