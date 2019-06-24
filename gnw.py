@@ -205,7 +205,9 @@ class Gene:
         self.alpha = alpha
         # if we are the special case of gene where there is no input proteins the transcription is always at its max
         if len(modules) == 0:
-            self.f = lambda a: 1
+            # not using lambda for the sake of pickle
+            def f(_): return 1
+            self.f = f
 
 
     def f(self, phi):
