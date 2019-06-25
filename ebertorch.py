@@ -595,7 +595,7 @@ class Ebertorch(Knocknet):
             _W = _W * torch.tensor(mask)
         # replace edges in sign_mask with versions forced to have a certain sign
         if sign_mask is not None:
-            _W = _W * torch.tensor(sign_mask == 0) + abs(W) * torch.tensor(sign_mask)
+            _W = _W * torch.tensor(sign_mask == 0) + abs(_W) * torch.tensor(sign_mask)
         return _W
         
 
