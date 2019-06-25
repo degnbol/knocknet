@@ -544,7 +544,9 @@ def synthesize(adjacency, n_pk, knockout=None, thres=0.005, tries=10):
             
             # look for approximate convergence
             change = abs(np.diff(xya_logFC, axis=1)).mean(axis=(0, 2))
+            print("Change:", change[-1], "Thres:", thres)
             if change[-1] < thres:
+                print("Change below threshold, approximate convergence")
                 x_logFC, _, _ = Network.x_y_a(xya_logFC)
                 return net.edges(), x_logFC[:, -1, :].T, net
     
