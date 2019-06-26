@@ -21,7 +21,7 @@ def get_args():
     return get_parser().parse_args()
 
 
-def plot_curves(xs, ys, legends, ylim):
+def plot_curves(xs, ys, legends, xlim, ylim):
     if ar.ndim(xs) == 1: xs = [xs]
     if ar.ndim(ys) == 1: ys = [ys]
     if ar.ndim(legends) == 0: legends = [legends]
@@ -32,11 +32,11 @@ def plot_curves(xs, ys, legends, ylim):
         plt.step(x, y, where='post', color=color, label=legend)
     
     # the x for each curve where the y reaches zero for the first time
-    xlim = [0., max(x[np.argmin(y)] for x, y in zip(xs, ys))]
+    if xlim is None: xlim = [0., max(x[np.argmin(y)] for x, y in zip(xs, ys))]
     if ylim is None: ylim = [0., max(np.max(y) for y in ys)]
     elif ar.ndim(ylim) == 0 or len(ylim) == 1: ylim = [0.0, ylim]
     
-    xpad, ypad = .01, .1
+    xpad, ypad = .0, .0
     plt.xlim([xlim[0] - xpad, xlim[1] + xpad])
     plt.ylim([ylim[0] - ypad, ylim[1] + ypad])
     plt.xlabel('threshold')
@@ -44,9 +44,9 @@ def plot_curves(xs, ys, legends, ylim):
     plt.legend(loc="upper right")
 
 
-def plot(xs, ys, legends=None, title=None, path=None, ylim=None):
+def plot(xs, ys, legends=None, title=None, path=None, xlim=None, ylim=None):
     plt.figure()
-    plot_curves(xs, ys, legends, ylim)
+    plot_curves(xs, ys, legends, xlim, ylim)
     if title is not None: plt.title(title)
     if path is None: plt.show()
     else:
@@ -62,9 +62,9 @@ def main(args):
     for scores in score_arrays:
         _, tps, thres = _binary_clf_curve(np.ones(len(scores)), abs(scores))
         xs.append(thres)
-        ys.append(tps)
+        ys.append(tps / max(tps))
 
-    plot(xs, ys, legends, args.title, args.outfile, min(np.max(y) for y in ys))
+    plot(xs, ys, legends, args.title, args.outfile, [0.12, 0.35], [0, 0.04]) #min(np.max(y) for y in ys))
 
 
 if __name__ == '__main__':
