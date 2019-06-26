@@ -36,7 +36,7 @@ def plot_curves(xs, ys, legends, xlim, ylim):
     if ylim is None: ylim = [0., max(np.max(y) for y in ys)]
     elif ar.ndim(ylim) == 0 or len(ylim) == 1: ylim = [0.0, ylim]
     
-    xpad, ypad = .0, .0
+    xpad, ypad = .01, .01
     plt.xlim([xlim[0] - xpad, xlim[1] + xpad])
     plt.ylim([ylim[0] - ypad, ylim[1] + ypad])
     plt.xlabel('threshold')
@@ -64,7 +64,7 @@ def main(args):
         xs.append(thres)
         ys.append(tps / max(tps))
 
-    plot(xs, ys, legends, args.title, args.outfile, [0.12, 0.35], [0, 0.04]) #min(np.max(y) for y in ys))
+    plot(xs, ys, legends, args.title, args.outfile, ylim=min(np.max(y) for y in ys))
 
 
 if __name__ == '__main__':
