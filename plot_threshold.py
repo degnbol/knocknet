@@ -8,7 +8,7 @@ from degnlib.degnutil import read_write as rw, array_util as ar
 
 def get_parser():
     parser = argparse.ArgumentParser(
-        description="Plot number of positives with threshold along x-axis.")
+        description="Plot fraction of positives discovered as function of threshold along x-axis.")
     parser.add_argument("path", nargs="+", 
                         help="File(s) with score values where a curve is made for each file.")
     parser.add_argument("-out", "--outfile", help="Save plot to file (default is printing to screen).")

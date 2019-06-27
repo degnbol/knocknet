@@ -503,8 +503,8 @@ class Ebertorch(Knocknet):
                 raise argparse.ArgumentTypeError("n_tf could not be determined automatically")
         
         for name in self.args.name:
-            self.arrays["tf_" + name] = self.arrays[name][:, :self.n_tf]
-            self.arrays["pk_" + name] = self.arrays[name][:, self.n_tf:]
+            self.arrays["tf_" + name] = panda.iloc(self.arrays[name])[:, :self.n_tf]
+            self.arrays["pk_" + name] = panda.iloc(self.arrays[name])[:, self.n_tf:]
         
 
     # methods
