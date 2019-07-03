@@ -29,24 +29,26 @@ def get_args():
 def main(args):
     
     edges = np.asarray(rw.read_array(args.infile, sep=args.sep))
-    edges = (edges != 0).astype(int)
-    backward_edges = edges.T
+    backward_edges = abs(edges.T)
     
     n_prot = edges.shape[1]
     n_pk = args.n_pk
     n_tf = n_prot - n_pk
     
-    observed = np.asarray(list(edges[:, :n_tf].sum(axis=0)) + [0 for _ in range(n_pk)])
-    last_observed = np.zeros(n_prot)
     
-    while np.any((last_observed == 0) != (observed == 0)):
-        last_observed = observed
-        # go back through each edge from the observed ones, adding more nodes to the list of what is observed
-        # not inplace
-        observed = observed + backward_edges @ observed
+    I_T = np.diag([1 for _ in range(n_tf)] + [0 for _ in range(n_pk)])
 
+    observed = [backward_edges @ np.ones(n_prot) @ I_T]
+
+    max_cascade = 100
+    for _ in range(max_cascade):
+        # go back through each edge from the observed ones, adding more nodes to the list of what is observed
+        observed.append(backward_edges @ observed[-1])
+        if np.all((observed[-2] == 0) == (observed[-1] == 0)): break
+        
+    
     # convert to boolean of dtype int
-    observed = (observed != 0).astype(int)
+    observed = (np.sum(observed, axis=0) != 0).astype(int)
     # write
     with open(args.outfile, 'w') as fh:
         fh.write(st.join(observed, '\n') + '\n')
