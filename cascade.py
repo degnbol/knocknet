@@ -49,12 +49,12 @@ def cascade_torch(W, I_T, I_P):
     n_prot = W.shape[1]
     # make square and abs
     W = abs(W[:n_prot, :])
-    observed = [I_T @ tc.ones(n_prot)]
+    observed = [I_T[:n_prot, :n_prot] @ tc.ones(n_prot)]
 
     max_cascade = 100
     for _ in range(max_cascade):
         # go back through each edge from the observed ones, adding more nodes to the list of what is observed
-        observed.append((W @ I_P).t() @ observed[-1])
+        observed.append((W @ I_P[:n_prot, :n_prot]).t() @ observed[-1])
         if all((observed[-2] == 0) == (observed[-1] == 0)): break
 
     return tc.stack(observed[1:], dim=0).sum(dim=0)
