@@ -72,7 +72,7 @@ class RegulatoryModule:
     
     def mean_activation(self, phi):
         """
-        Return mean activation by this regulatory module given its inputs that are in "a".
+        Return mean activation by this regulatory module given its inputs that are in phi.
         :param phi: 1D array of concentrations of all active TF proteins
         :return: float mean regulator activation of its target gene
         """
@@ -97,7 +97,6 @@ class Gene:
     
     _weak_activation = 0.25
 
-
     @staticmethod
     def random_modules(input_nodes, input_edges):
         """
@@ -105,9 +104,8 @@ class Gene:
         :param input_edges: int 1D array of the edge value for the inputs, if negative it has a repressing effect
         :return: list of regulatory module instances
         """
-        n_inputs = len(input_nodes)
+        max_modules = n_inputs = len(input_nodes)
         # distribute the nodes randomly into modules where some might have 1, some might have multiple nodes
-        max_modules = n_inputs
         module_indexes = [[] for _ in range(max_modules)]
         for i in range(n_inputs):
             module_indexes[random.randint(0, n_inputs-1)].append(i)
@@ -151,10 +149,8 @@ class Gene:
         else:
             alpha0 = Gene._random_medium_basal_rate().item()
 
-
         # Compute the max positive and negative difference in gene activation, 
         # i.e., when all enhancers / inhibitors are active
-
         delta_activation[is_inhibitors] *= -1
         delta_enhancer = delta_activation[~is_inhibitors]
         delta_inhibitor = delta_activation[is_inhibitors]
@@ -192,7 +188,7 @@ class Gene:
 
     @staticmethod
     def _random_medium_basal_rate():
-        return sci.normal_trunc(Gene._weak_activation, 1 - Gene._weak_activation, 0.05)
+        return sci.normal_trunc(Gene._weak_activation, 1 - Gene._weak_activation)
 
 
     def __init__(self, modules, alpha):
@@ -237,7 +233,7 @@ class Gene:
 
 class Network:
     
-    min_xya = 1e-10
+    min_rpa = 1e-8
 
     @staticmethod
     def random_genes(adjacency_matrix):
@@ -299,178 +295,178 @@ class Network:
     
     def initial_a(self):
         """
-        Get the initial values for phi, the phosphorylated part of y.
-        Phi is needed for setting initial x and x is needed for setting initial y.
+        Get the initial values for a, the phosphorylated part of p.
+        a is needed for setting initial r and r is needed for setting initial p.
         :return: 
         """
         return np.repeat(.5, self.n_gene)
     
 
-    def initial_x(self, phi_tf):
+    def initial_r(self, phi_tf):
         """
         Get initial values for mRNA.
         It is estimated as the concentration of the mRNA without regulation.
-        0 = dx/dt = m*f(a) -delta*x_i  =>  x_i = m*f(a) / delta
-        where y=0
+        0 = dr/dt = m*f(a) -delta*r_i  =>  r_i = m*f(a) / delta
+        where p=0
         :param phi_tf: 1D array with the levels of phosphorylated TF at initial conditions.
-        :return: x at initial condition
+        :return: r at initial condition
         """
         return self.max_transcription * self._f(phi_tf) / self.mRNA_degradation
     
     
-    def inital_y(self, x):
+    def inital_p(self, r):
         """
         Get initial values for protein.
         It is estimated as the concentration of the proteins without regulation.
-        0 = mTranslation*x_i - deltaProt*y_i  =>  y_i = mTranslation*x_i / deltaProt
-        :param x: x at initial conditions
-        :return: y at initial condition
+        0 = mTranslation*r_i - deltaProt*p_i  =>  p_i = mTranslation*r_i / deltaProt
+        :param r: mRNA at initial conditions
+        :return: p (protein) at initial condition
         """
-        return self.max_translation * x / self.protein_degradation
+        return self.max_translation * r / self.protein_degradation
 
     
-    def initial_xya(self, mask=None):
+    def initial_rpa(self, mask=None):
         """
-        Get initial values for x, y, phi as a single vector with length 3 * n_gene
+        Get initial values for r, p, a as a single vector with length 3 * n_gene
         :param mask: optional list of the nodes with True for the nodes present and False for the nodes removed.
         If mask is 2D with shape n,m it contains m separate masks and returns m separate initial conditions. 
         :return: 1D array or 2D array if 2D mask is given. Each column is an experiment
         """
         if mask is None:
             a = self.initial_a()
-            x = self.initial_x(a[:self.n_tf])
-            y = self.inital_y(x)
-            return np.concatenate((x, y, a))
+            r = self.initial_r(a[:self.n_tf]) # use a in place of phi
+            p = self.inital_p(r)
+            return np.concatenate((r, p, a))
         
         if mask.ndim == 1:
             a = self.initial_a()
             a[~mask] = 0
-            x = self.initial_x(a[:self.n_tf])
-            x[~mask] = 0
-            y = self.inital_y(x)
-            y[~mask] = 0
-            return np.concatenate((x, y, a))
+            r = self.initial_r(a[:self.n_tf])
+            r[~mask] = 0
+            p = self.inital_p(r)
+            p[~mask] = 0
+            return np.concatenate((r, p, a))
 
         if mask.ndim == 2:
             out = []
             for _mask in mask.T:
                 a = self.initial_a()
                 a[~_mask] = 0
-                x = self.initial_x(a[:self.n_tf])
-                x[~_mask] = 0
-                y = self.inital_y(x)
-                y[~_mask] = 0
-                out.append(np.concatenate((x, y, a))[np.newaxis])
+                r = self.initial_r(a[:self.n_tf])
+                r[~_mask] = 0
+                p = self.inital_p(r)
+                p[~_mask] = 0
+                out.append(np.concatenate((r, p, a))[np.newaxis])
             return np.concatenate(out).T
         
 
     def _f(self, phi):
         return np.asarray([gene.f(phi) for gene in self.genes])
 
-    def dxdt(self, x, y, a):
+    def drdt(self, r, p, a):
         """
-        Return the differential x wrt. t to get a small change in x.
+        Return the differential r wrt. t to get a small change in r.
         :param a: active part of TFs
-        :param x: all mRNA levels
-        :return: 1D array dx/dt
+        :param r: all mRNA levels
+        :return: 1D array dr/dt
         """
-        return self.max_transcription * self._f(a * y) - self.mRNA_degradation * x
+        return self.max_transcription * self._f(a * p) - self.mRNA_degradation * r
 
-    def dydt(self, x, y):
+    def dpdt(self, r, p):
         """
-        Return the differential y wrt. t.
-        :param x: 1D array mRNA amounts
-        :param y: 1D array protein amounts
-        :return: 1D array dy / dt
+        Return the differential p wrt. t.
+        :param r: 1D array mRNA amounts
+        :param p: 1D array protein amounts
+        :return: 1D array dp / dt
         """
-        return self.max_translation * x - self.protein_degradation * y
+        return self.max_translation * r - self.protein_degradation * p
 
-    def dadt(self, y, a, dydt):
+    def dadt(self, p, a, dpdt):
         """
-        :param y: 1D array the overall amount of protein y = (phi + phi_tilde)
+        :param p: 1D array the overall amount of protein p = (phi + phi_tilde)
         :param a: 1D array the fraction of proteins phosphorylated
-        :param dydt: 1D array
+        :param dpdt: 1D array
         :return: 1D array d a / dt
         """
-        return (self.dphidt(a, y) - dydt * a) / y
+        return (self.dphidt(a*p, p) - dpdt * a) / p
 
-    def dphidt(self, a, y):
+    def dphidt(self, phi, p):
         """
         The function describing how phi is affected by other phis (phosphorylated proteins) and y (all proteins in general).
         It is sort of a counterpart to the f function.
-        :param a: 1D array of all phosphorylated kinases/phosphatases
-        :param y: 1D array of all kinases/phosphatases
+        :param phi: 1D array of all phosphorylated kinases/phosphatases
+        :param p: 1D array of all kinases/phosphatases
         :return: 
         """
         # assuming phi is sorted with TF first and PK after
-        return (self.W @ (a[self.n_tf:] * y[self.n_tf:])) * (1 - a) - self.phosphorylation_degradation * a * y
+        return (self.W @ phi[self.n_tf:]) * (p - phi) - self.phosphorylation_degradation * phi
 
-    def dxyadt(self, xya, _):
+    def drpadt(self, rpa, _):
         """
         Return all derivatives as a single vector given all variables as a single vector.
-        :param xyphi: x, y, phi as single vector
+        :param rpa: r, p, a as single vector
         :param _: ignored parameter that ODE solvers uses for time if the derivatives were functions of time.
-        :return: dx/dt, dy/dt, d phi/dt as single vector
+        :return: dr/dt, dp/dt, d a/dt as single vector
         """
-        xya[xya < self.min_xya] = self.min_xya
-        x, y, a = xya[:self.n_gene], xya[self.n_gene:2*self.n_gene], xya[2*self.n_gene:]
-        dxdt, dydt = self.dxdt(x, y, a), self.dydt(x, y)
-        return np.concatenate((dxdt, dydt, self.dadt(y, a, dydt)))
+        rpa[rpa < self.min_rpa] = self.min_rpa
+        r, p, a = rpa[:self.n_gene], rpa[self.n_gene:2*self.n_gene], rpa[2*self.n_gene:]
+        drdt, dpdt = self.drdt(r, p, a), self.dpdt(r, p)
+        return np.concatenate((drdt, dpdt, self.dadt(p, a, dpdt)))
     
     
-    def xya(self, t, initial_xya=None):
+    def rpa(self, t, initial_rpa=None):
         """
-        Get x, y, phi as single vector at time(s) t found using scipy.integrate.odeint.
+        Get r, p, a as single vector at time(s) t found using scipy.integrate.odeint.
         :param t: number or iterable of numbers for the time points
-        :param initial_xya: optional initial conditions to set for x, y, phi.
+        :param initial_rpa: optional initial conditions to set for r, p, a.
         If not given they will be set automatically which will have random variation each time.
         with True indicating a gene is transcribed and False otherwise.
-        :return: x, y, phi as single vector
+        :return: r, p, a as single vector
         """
-        if initial_xya is None: initial_xya = self.initial_xya()
-        _xya = spi.odeint(self.dxyadt, initial_xya, t)
-        assert not np.any(np.isnan(_xya)), "NaNs produced"
-        _xya[_xya < self.min_xya] = self.min_xya
-        return _xya
+        if initial_rpa is None: initial_rpa = self.initial_rpa()
+        _rpa = spi.odeint(self.drpadt, initial_rpa, t)
+        assert not np.any(np.isnan(_rpa)), "NaNs produced"
+        _rpa[_rpa < self.min_rpa] = self.min_rpa
+        return _rpa
 
     
-    def xya_masked(self, t, transcription_mask, initial_xya=None):
+    def rpa_masked(self, t, transcription_mask, initial_rpa=None):
         """
-        Get x, y, phi as single vector at time(s) t found using scipy.integrate.odeint.
+        Get r, p, a as single vector at time(s) t found using scipy.integrate.odeint.
         :param t: number or iterable of numbers for the time points.
         :param transcription_mask: 2D array where each column is a mask for transcription in an experiment
         with True indicating a gene is transcribed and False otherwise.
-        :param initial_xya: optional initial conditions to set for x, y, phi.
+        :param initial_rpa: optional initial conditions to set for r, p, a.
         If not given they will be set automatically which will have random variation each time.
         It can be 2D to indicate different initial conditions along axis=0.
         :return: 3D array with first axis mask, second axis time, and third axis node index 
-        for vectors of x, y, phi in that order.
+        for vectors of r, p, a in that order.
         """
-        if initial_xya is None: initial_xya = self.initial_xya()
+        if initial_rpa is None: initial_rpa = self.initial_rpa()
         wildtype_transcription = self.max_transcription
-        xya = []
+        rpa = []
         for i, mask_row in enumerate(transcription_mask.T):
             self.max_transcription = wildtype_transcription.copy()
             self.max_transcription[~mask_row] = 0
-            if initial_xya.ndim == 2:
-                xya.append(self.xya(t, initial_xya[:, i]))
+            if initial_rpa.ndim == 2:
+                rpa.append(self.rpa(t, initial_rpa[:, i]))
             else:
-                xya.append(self.xya(t, initial_xya))
+                rpa.append(self.rpa(t, initial_rpa))
         # reset to wildtype
         self.max_transcription = wildtype_transcription
-        return np.asarray(xya)
+        return np.asarray(rpa)
     
     
     @ staticmethod
-    def x_y_a(xya):
+    def r_p_a(rpa):
         """
-        Given an array containing x, y, phi concatenated along the last axis 
-        split it to get arrays with x, y, phi separately
-        :param xya: array with x, y, phi along the last axis, assumed to be in equal amounts.
+        Given an array containing r, p, a concatenated along the last axis 
+        split it to get arrays with r, p, phi separately
+        :param rpa: array with r, p, phi along the last axis, assumed to be in equal amounts.
         :return: tuple of 3 arrays of same shape except the last dimension that will be a third of before.
         """
-        n = xya.shape[-1] // 3
-        return xya[..., :n], xya[..., n:2 * n], xya[..., 2 * n:]
+        n = rpa.shape[-1] // 3
+        return rpa[..., :n], rpa[..., n:2 * n], rpa[..., 2 * n:]
     
     
     def tf_edges(self):
@@ -496,17 +492,17 @@ class Network:
 
 
 
-def xya_wt_ko(network, t, mask):
+def rpa_wt_ko(network, t, mask):
     """
     Get a tuple with xya values for wildtype and a range of knockout experiments at some time points.
-    The inital conditions are made randomly.
+    The initial conditions are made randomly.
     :param network: instance of Network
     :param t: range/list of time points
     :param mask: array masking to indicate nodes kept in each experiment
     :return: (xya_wt, xya_masked)
     """
-    return network.xya(t, network.initial_xya()), \
-           network.xya_masked(t, mask, network.initial_xya(mask))
+    return network.rpa(t, network.initial_rpa()), \
+           network.rpa_masked(t, mask, network.initial_rpa(mask))
 
 
 
@@ -538,17 +534,17 @@ def synthesize(adjacency, n_pk, knockout=None, thres=0.005, tries=10):
             # take 10 steps
             t = range(0, 10**(time_scale + 1), 10**time_scale)
             
-            _xya_wt_ko = sci.odeint_filter(xya_wt_ko, net, t, mask)
-            if _xya_wt_ko is None: break
-            xya_logFC = ar.logFC(*_xya_wt_ko)
+            _rpa_wt_ko = sci.odeint_filter(rpa_wt_ko, net, t, mask)
+            if _rpa_wt_ko is None: break
+            rpa_logFC = ar.logFC(*_rpa_wt_ko)
             
             # look for approximate convergence
-            change = abs(np.diff(xya_logFC, axis=1)).mean(axis=(0, 2))
+            change = abs(np.diff(rpa_logFC, axis=1)).mean(axis=(0, 2))
             print("Change:", change[-1], "Thres:", thres)
             if change[-1] < thres:
                 print("Change below threshold, approximate convergence")
-                x_logFC, _, _ = Network.x_y_a(xya_logFC)
-                return net.edges(), x_logFC[:, -1, :].T, net
+                r_logFC, _, _ = Network.r_p_a(rpa_logFC)
+                return net.edges(), r_logFC[:, -1, :].T, net
     
 
 
