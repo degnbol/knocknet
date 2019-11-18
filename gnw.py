@@ -266,8 +266,8 @@ class Network:
         Create a new gene network for simulation of transcription, translation and phosphorylation (or other activation).
         :param genes: list of Gene instances. 
         :param W: 2D array weight describing the edges from PK to all proteins. 
-        All values in W are positive. They can be seen as the rate of transfer from the kinase for a specific receiver 
-        or alternatively as the rate of the phosphatase that receives the phosphor.
+        All values in W are positive. 
+        They are the rate of phosphorylation mediated by the kinase for a specific receiver.
         """
         self.genes = genes
         self.W = W
@@ -277,8 +277,7 @@ class Network:
         assert W.shape == (self.n_gene, self.n_pk)
         self.max_transcription, self.max_translation, self.mRNA_degradation, self.protein_degradation, \
             self.phosphorylation_degradation = [None for _ in range(5)]
-        self.c = np.ones(self.n_gene)
-    
+        
     
     def set_random_rates(self):
         """
@@ -363,14 +362,14 @@ class Network:
     def _f(self, phi):
         return np.asarray([gene.f(phi) for gene in self.genes])
 
-    def drdt(self, r, p, a):
+    def drdt(self, phi, r):
         """
         Return the differential r wrt. t to get a small change in r.
-        :param a: active part of TFs
+        :param phi: phosphorylated concentration of TFs
         :param r: all mRNA levels
         :return: 1D array dr/dt
         """
-        return self.max_transcription * self._f(a * p) - self.mRNA_degradation * r
+        return self.max_transcription * self._f(phi) - self.mRNA_degradation * r
 
     def dpdt(self, r, p):
         """
@@ -410,7 +409,7 @@ class Network:
         """
         rpa[rpa < self.min_rpa] = self.min_rpa
         r, p, a = rpa[:self.n_gene], rpa[self.n_gene:2*self.n_gene], rpa[2*self.n_gene:]
-        drdt, dpdt = self.drdt(r, p, a), self.dpdt(r, p)
+        drdt, dpdt = self.drdt(a*p, r), self.dpdt(r, p)
         return np.concatenate((drdt, dpdt, self.dadt(p, a, dpdt)))
     
     
