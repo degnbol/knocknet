@@ -1,3 +1,3 @@
 [submodule "degnlib"]
 	path = degnlib
-	url = git@bitbucket.org:Degnbol/degnlib.git
+	url = https://github.com/degnbol/degnlib.git
